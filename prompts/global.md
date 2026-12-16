@@ -38,14 +38,6 @@
 - Agent processes run at BelowNormal priority (agent-governor); run performance or timing measurements through `pwsh -NoProfile -File {{perfrun}} -- <command> [args]` (Normal priority, pinned to {{perf_core_kind}} {{perf_cores}}; add `-Isolate` before `--` for strict A/B timing).
 
 <!-- @end -->
-## Session or subagent check
-
-Before acting on a new instruction, silently check if a fresh session or subagent clearly fits better; if so, ask first with a one-line reason:
-
-- **Fresh session**: unrelated to current history, failed after two corrections, or a written spec/plan holds all context for the next stage (provide a ready-to-paste opening prompt).
-- **Subagent**: parallelizable independent work, long noisy output (full test runs, wide searches), or an uninvolved review.
-- **Stay here**: builds on existing context.
-
 ## Documentation
 
 Applies to all projects. When I ask for a document, write it as a local Markdown file by default, not an online doc or page, Word file or chat-only reply, unless I name another format.
