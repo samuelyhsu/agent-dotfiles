@@ -12,6 +12,7 @@
 | 工具偏好配置 | `config/<tool>/<file>`，OS 专属部分放 `<stem>.<os><suffix>` 叠加文件；只放用户主动设置的偏好 |
 | Windows 本机机制（agent-governor、notify hook） | `machine/windows/` |
 | 新工具、新目标路径、新模板变量 | `aimgr/targets.py` |
+| 提示词和 skill 的中文译文（只给用户阅读，不部署） | `docs/zh/`，按源路径镜像；改了 `prompts/global.md` 或 `skills/` 下的英文 Markdown，就在同一改动里更新对应译文 |
 
 改的永远是仓库里的源；`~` 下的目标文件是生成物。目标里有用户想保留的改动时，把它移植回源文件，而不是在目标上继续改。
 
