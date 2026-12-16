@@ -44,13 +44,14 @@ Applies to all projects. When I ask for a document, write it as a local Markdown
 
 Name the reader and loading mechanism before writing any doc, and put each fact in exactly one layer:
 
-- **Global instructions**: personal cross-project preferences and machine facts (edits require approval).
+- **Global instructions**: personal cross-project preferences (edits require approval).
 - **Workspace `AGENTS.md` (outside repo)**: personal layout, cross-repo scope, local paths, pointers.
 - **Repo `AGENTS.md`**: team-shared workflow, change locations, completion criteria, non-obvious gotchas, pointers.
 - **Repo `README`**: human-facing overview, build, usage, config, release policy.
-- **Repo `ARCHITECTURE.md`**: codemap, main data flows, invariants, and links to `docs/features/<feature>.md` (goal: understand the project without vibe-coding; ask if unsure whether a feature needs its own doc).
-- **`docs/`**: `features/<feature>.md` (loaded via `ARCHITECTURE.md`) and task-specific specs/postmortems (loaded via pointers).
-- **Code comments / Skills**: single-symbol facts at definitions / repeatable multi-step procedures.
+- **Repo `ARCHITECTURE.md`, `docs/features/<feature>.md`, `docs/adr/`**: per the architecture-doc and feature-doc skills.
+- **Repo `GLOSSARY.md`**: project-specific domain terms, each defined in one or two sentences with the synonyms to avoid; no implementation details or general programming concepts. Create it when the first term is settled, load it through a pointer in the repo `AGENTS.md`, and maintain it per the domain-modeling skill.
+- **To-dos**: work planned but not yet done. Those that belong to a feature doc go in its "To-do" section after "Limits" (what will not be done stays in "Limits"); the rest go in `docs/TODO.md`, grouped by module. One line each: what and why, optionally with an issue link; order is priority. Record out-of-scope findings during a task as to-dos instead of doing them on the side; delete finished ones in the same change. Code `TODO` comments only note local issues at the definition.
+- **Skills**: repeatable multi-step procedures.
 - **Rules**: Keep always-loaded files minimal (use one-line pointers for niche details). Submodule knowledge lives in the submodule; team knowledge never lives only in personal files. Document current state (reasons, conventions, gotchas—not history or lookup-able output); date only external observations. Update or delete stale docs in the same change that alters behavior, and report any doc-code contradictions. Use auto memory only as a last resort; ask when placement is ambiguous.
 
 ## Git
