@@ -30,7 +30,7 @@
 
 ## Process files
 
-- In a git repo, put process files (notes, logs, temporary scripts and their output) in `scratch/` at the root of the current worktree, not in a system temp directory or the tool's own scratchpad. If the repo's `.gitignore` does not ignore `/scratch/`, add it there first. `git clean -x` deletes `scratch/` unless given `-e scratch` (with `-X`: `-e '!scratch'`).
+- In a git repo, put process files (notes, logs, temporary scripts and their output) in `scratch/` at the root of the current worktree, not in a system temp directory or the tool's own scratchpad. If the repo's `.gitignore` does not ignore `/scratch/`, add it there first.
 
 <!-- @if os=windows -->
 ## Machine load
