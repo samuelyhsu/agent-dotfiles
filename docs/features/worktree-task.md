@@ -16,7 +16,7 @@ code:
 - `git log --first-parent main` 上每个任务一个合并提交 `merge(<scope>): ...`，带 `Merge-Check:` trailer，发生过冲突时带 `Conflicts:`。
 - 任务所在工作树（通常是槽位）的 `scratch/tasks/<任务名>/` 存放任务记录和其他过程文件，由 agent 手动删除。
 
-操作步骤、合入流程、暂停条件、配置项和限制写在随 skill 部署的 [SKILL.md](../../skills/worktree-task/SKILL.md) 与 [reference.md](../../skills/worktree-task/reference.md) 里，本文不重复，只写维护引擎时要守住的东西。
+操作步骤、合入流程、暂停条件、配置项和限制以随 skill 部署的 [SKILL.md](../../skills/worktree-task/SKILL.md) 与 [reference.md](../../skills/worktree-task/reference.md) 为准，行为规则只在那里写全。本文写维护时才需要的：设计理由、每条不变式由哪个测试守护、只有改引擎时才要知道的约束。
 
 ## 入口与关键符号
 
@@ -46,24 +46,29 @@ flowchart TD
 
 ## 不变式与边界情况
 
+只在本文写全的规则：
+
 - 仓库按当前目录定位，不按脚本位置：引擎部署在工具目录里，不在任何仓库里。`test_runs_from_a_subdirectory_of_the_main_checkout`
-- 仓库没有本地 `main` 分支时，任何命令都在动手前拒绝。`test_refuses_a_repo_without_main`
 - `take` 在槽位切到 `main` 之后确认 `scratch/` 被忽略，否则撤掉新分支并拒绝：未忽略时任务记录是未跟踪文件，槽位不再空闲，合入也会停在未跟踪文件上；主检出里未提交的 `.gitignore` 管不到槽位。`test_take_needs_scratch_ignored_on_main`、`test_task_records_leave_a_slot_idle`
 - 引擎从不读写 `scratch/`，合入成功后任务记录仍在槽位里。`test_merge_keeps_the_task_record`
-- `main` 只在最后一步快进；提交合并或合入检查失败时 `main` 不动，槽位回到任务分支，合入锁释放。`test_failed_check_leaves_main_unchanged`
-- 提交合并之前停下而不回退：冲突未解、有未暂存或未跟踪文件、或 `check_env` 不满足时，已解决的冲突留在槽位里等 `--continue`。`test_continue_refuses_unresolved_files`、`test_continue_pauses_on_untracked_files`、`test_continue_checks_the_environment_before_committing`
-- 环境检查早失败：合并开始前先跑选中检查的 `check_env`，失败时不拿锁、不切离分支。`test_project_check_env_fails_before_taking_lock`
-- 路径匹配按 `--no-renames`，把文件挪出受检路径也触发对应检查。`test_moving_a_file_out_of_a_checked_path_still_triggers_project_check`
 - 进 `main` 的就是合入检查验证过的合并提交：`--continue` 时 `main` 已移动则拒绝（`test_continue_refuses_when_main_moved`）；检查运行期间 `main` 被并发移动 `unguarded`。
-- 槽位空闲 = HEAD 分离、工作区干净、不在合入中，`take` 只复用空闲槽位。`test_take_skips_busy_slots`、`test_take_reuses_an_idle_slot`
-- 槽位数到 `MAX_SLOTS` 后 `take`、`add` 都拒绝，只有 `add --force` 放行。`test_take_refuses_when_slots_are_full`、`test_add_respects_the_limit_unless_forced`
-- 冲突暂停时进程已退出，但状态目录在，合入锁就仍归该槽位。`test_paused_merge_keeps_its_lock`
+- `--continue` 在提交合并前重跑各检查的 `check_env`，不满足时停下，已解决的冲突留在槽位里。`test_continue_checks_the_environment_before_committing`
 - 判断锁持有进程是否存活时不向它发信号（Windows 上 `os.kill(pid, 0)` 会发 CTRL_C_EVENT）。`test_process_alive_does_not_signal_the_process`
-- 分支名即任务目录名：不含 `/`、是合法分支名且尚不存在。`test_take_validates_the_branch_name`
-- 分支加在根目录 `CHANGELOG.md` 的 `## [Unreleased]` 下的行，合并后仍须在 `[Unreleased]` 下，否则暂停。`test_changelog_lines_stay_unreleased`、`test_changelog_lines_moved_by_a_release_pause_the_merge`
-- 仓库配置文件加载失败或 `select_project_checks` 不可调用时，合入在拿锁前报错。`test_invalid_config_fails_fast`
-- 仓库含 `.gitmodules` 时新槽位初始化子模块（`test_add_initializes_submodules`）；`take` 复用槽位、合并、回退与快进主检出之后的子模块同步 `unguarded`。
-- 合入前主检出必须在 `main` 上，且已跟踪文件没有未提交修改。`test_merge_needs_a_clean_main_checkout_on_main`
+
+以下规则写在 [reference.md](../../skills/worktree-task/reference.md) 或 [SKILL.md](../../skills/worktree-task/SKILL.md)（括号里是小节），这里只列守护测试：
+
+- 没有本地 `main` 时任何命令都拒绝（Limits）：`test_refuses_a_repo_without_main`
+- 分支名校验（SKILL Start）：`test_take_validates_the_branch_name`
+- 槽位上限与 `add --force`（SKILL Start）：`test_take_refuses_when_slots_are_full`、`test_add_respects_the_limit_unless_forced`
+- 空闲槽位的定义，`take` 只复用空闲槽位（Slot states）：`test_take_skips_busy_slots`、`test_take_reuses_an_idle_slot`
+- 合入前主检出在 `main` 上且干净（Merge 第 1 步）：`test_merge_needs_a_clean_main_checkout_on_main`
+- `check_env` 不满足时不拿锁、不切离分支（Merge 第 1 步）：`test_project_check_env_fails_before_taking_lock`
+- 仓库配置加载失败或 `select_project_checks` 不可调用时在拿锁前报错（Repo checks）：`test_invalid_config_fails_fast`
+- 暂停条件：冲突未解、未暂存或未跟踪文件、CHANGELOG 行错位（Merge 第 3 步）：`test_continue_refuses_unresolved_files`、`test_continue_pauses_on_untracked_files`、`test_changelog_lines_stay_unreleased`、`test_changelog_lines_moved_by_a_release_pause_the_merge`
+- 暂停后合入锁仍归该槽位（Merge 第 3 步）：`test_paused_merge_keeps_its_lock`
+- `main` 只在最后一步快进，提交合并或检查失败时不动（Merge 第 5 步）：`test_failed_check_leaves_main_unchanged`
+- 改名按删除加新增计，挪出受检路径也触发检查（Merge checks）：`test_moving_a_file_out_of_a_checked_path_still_triggers_project_check`
+- 子模块（Limits）：新槽位初始化由 `test_add_initializes_submodules` 守护；`take` 复用、合并、回退与快进主检出之后的同步 `unguarded`。
 
 ## 决策
 
