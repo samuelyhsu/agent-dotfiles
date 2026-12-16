@@ -15,7 +15,7 @@ Asset comments are Chinese. In a repo whose comments are in English, translate t
 
 **Style files** (`.editorconfig`, `.markdownlint.jsonc` and each pack's own files: `.ruff.toml`, `.clang-format`, `.clang-tidy`, `.gersemirc`, `biome.jsonc`, `tools/pre-commit/psscriptanalyzer.ps1`) belong to the skill: the assembled assets replace the whole file, except the project values packs.md names, which the repo keeps.
 
-**Mixed files** (`.pre-commit-config.yaml`, `.gitignore`, `.gitattributes`, `.vscode/settings.json`, `.vscode/extensions.json`, `AGENTS.md`, `README.md`) merge entry by entry. Every skill entry is present and equal to its asset; the repo's own entries stay, after the skill's; an entry of a pack the repo no longer uses goes. An entry is:
+**Mixed files** (`.pre-commit-config.yaml`, `.gitignore`, `.gitattributes`, `.vscode/settings.json`, `.vscode/extensions.json`, `AGENTS.md`, `README.md`) merge entry by entry. Every skill entry is present and equal to its asset; the repo's own entries stay (after the skill's in the config files; in AGENTS.md and README where they read best); an entry of a pack the repo no longer uses goes. An entry is:
 
 | File | Entry |
 | --- | --- |
@@ -23,7 +23,7 @@ Asset comments are Chinese. In a repo whose comments are in English, translate t
 | `.gitignore`, `.gitattributes` | a pattern line with the comment above it |
 | `.vscode/settings.json` | a top-level key |
 | `.vscode/extensions.json` | a recommended extension id |
-| `AGENTS.md`, `README.md` | a section by heading, and inside it a bullet, table row or paragraph |
+| `AGENTS.md`, `README.md` | a section by heading, and inside it a bullet, table row or paragraph; worded for the repo, so compared by meaning |
 
 A hook whose `rev` in the repo is newer than the asset's keeps the repo's `rev`; report that the assets are behind.
 
