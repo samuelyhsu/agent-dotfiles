@@ -1,0 +1,82 @@
+# AI Instruction Manager
+
+在一个仓库里统一维护 Claude Code、Codex、Antigravity 三个 agent 工具的全局提示词、自写 skills 和偏好配置，并一键部署到当前机器。不同操作系统、不同工具之间的差异在源文件里显式标出；只属于某台机器的参数在首次部署时自动探测。
+
+## 前置条件
+
+- Python 3.11+（只用标准库；写 TOML 所需的 tomlkit 0.15.1 已放在 `vendor/` 里）。
+- Windows 上还需要 PowerShell 7（`pwsh`），agent-governor 依赖它。
+- 要部署的工具已经安装，并至少启动过一次。工具目录（`~/.claude`、`~/.codex`、`~/.gemini`）不存在时会跳过该工具，避免在工具初始化之前写入不完整的配置。
+
+## 使用
+
+```sh
+python sync.py --dry-run   # 列出计划和 diff，不写任何东西
+python sync.py             # 部署
+python sync.py --force     # 覆盖在仓库外被改过的目标
+```
+
+新机器：clone 本仓库，先 `--dry-run` 看一遍，再运行 `python sync.py`。日常修改：只改仓库里的源文件，再运行一次 `python sync.py`。
+
+退出码：0 表示成功；1 表示有目标在仓库外被改过（不带 `--force` 时什么都不写）。
+
+## 部署到哪里
+
+| 源 | Claude Code | Codex | Antigravity |
+| --- | --- | --- | --- |
+| `prompts/global.md` | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.gemini/GEMINI.md` |
+| `skills/<name>/` | `~/.claude/skills/` | `~/.agents/skills/` | `~/.gemini/config/skills/` |
+| `config/<tool>/` | `~/.claude/settings.json` | `~/.codex/config.toml` | `~/.gemini/config/config.json` |
+
+设置了 `CLAUDE_CONFIG_DIR`、`CODEX_HOME` 环境变量时，Claude 和 Codex 的目录以环境变量为准。
+
+仅 Windows：
+
+- `machine/windows/agent-governor/` 复制到 `%LOCALAPPDATA%\agent-governor\`，并注册登录时启动的计划任务 `agent-governor`（不需要管理员权限）。看门狗脚本更新后，计划任务会自动重启。
+- `machine/windows/claude-hooks/notify.ps1` 复制到 `~/.claude/hooks/`。它依赖 VS Code 用户设置 `"window.title": "${rootName}"`，缺少这项设置时同步会给出警告，但不会代为修改。
+
+## 差异怎么写
+
+**提示词**：`prompts/global.md` 只有一份，差异用独占一行的条件块包住，例如：
+
+```markdown
+<!-- @if tool=claude -->
+- Diagrams: ASCII ...
+<!-- @else -->
+- Diagrams: Mermaid ...
+<!-- @end -->
+```
+
+条件可以是 `tool=claude|codex|antigravity`，也可以是 `os=windows|macos|linux`，取值用逗号分隔可写多个。完整语法见 [aimgr/template.py](aimgr/template.py)。随机器变化的值写成 `{{变量}}`，可用的变量见 [aimgr/targets.py](aimgr/targets.py) 里的 `variables()`。生成的文件第一行是一句来源说明，提醒人和 agent 去仓库里改源文件。
+
+**配置**：`config/<tool>/<file>` 是各 OS 共用的部分，`<stem>.<os><suffix>`（如 `config.windows.toml`）是叠加在其上的 OS 专属部分。两者深度合并后，只写入其中声明的叶子键；目标文件里的其他键（工具运行时写入的信任列表、权限授予等）原样保留。字符串值里同样可以使用 `{{变量}}`。
+
+**skills**：原样复制，不经过模板渲染。
+
+## 漂移与删除
+
+- 每次部署后，每一项的内容指纹都记入 `local/state.json`。下次部署时，如果目标既不等于仓库期望的内容、也不等于上次记录的指纹，就说明它在仓库外被改过：同步会停下并显示 diff（目标 → 仓库），一个文件都不写。你可以把想保留的改动移植回仓库，或者加 `--force` 直接覆盖。
+- 从仓库里删掉的项（某个 skill、某个配置键等）会在下次同步时从目标上删除。删除前同样会做漂移检查。
+- 首次在一台已有手写配置的机器上运行时，凡是与仓库内容不一致的目标都会被判为漂移，需要看过 diff 后用 `--force` 接管。
+
+## 本机文件
+
+`local/` 不提交，内容如下：
+
+- `machine.toml`：首次在 Windows 上同步时自动探测并写入，之后一直沿用，可以手动修改。目前只有 perfrun 绑定的核：在性能最高的一类核里留出最后 2 个物理核给前台，但至少绑定一半。
+- `state.json`：上次部署时记录的基线。
+
+## 不归本仓库管
+
+- 外部来源的 skill（例如 jlink-troubleshoot、claude-guardian），各自按自己的方式安装。
+- 工具运行时状态和凭据：Codex 的 `[projects.*]` 和 `rules/`、Antigravity 的 `globalPermissionGrants`、各类认证文件。
+- 工具本体和 Python 的安装。
+- macOS/Linux 上类似 agent-governor 的机制：目前只实现了 Windows 版，这两个平台生成的提示词里不包含 Machine load 一节。
+
+## 开发
+
+```sh
+python -m unittest
+```
+
+改动约定和完成标准见 [AGENTS.md](AGENTS.md)。

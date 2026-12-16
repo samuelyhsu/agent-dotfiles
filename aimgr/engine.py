@@ -1,0 +1,116 @@
+"""一次同步：生成期望项 → 对照基线判定漂移 → 列出计划 → 写入并更新基线 → Windows 收尾。
+
+不变量：有任何漂移且没给 --force 时，一个文件都不写。
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Callable
+
+from . import windows
+from .context import Context
+from .items import Item, Plan, decode_baseline, encode_baseline, removal_item, state_key
+from .machine import machine_values
+from .targets import desired_items, governor_script, variables
+
+STATE_VERSION = 1
+Out = Callable[[str], None]
+
+
+def _load_state(ctx: Context) -> dict[str, Any]:
+    path = ctx.local_dir / "state.json"
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text("utf-8"))
+    if data.get("version") != STATE_VERSION:
+        raise SystemExit(f"{path}: unsupported state version {data.get('version')}")
+    return data["items"]
+
+
+def _save_state(ctx: Context, items: dict[str, Any]) -> None:
+    ctx.local_dir.mkdir(parents=True, exist_ok=True)
+    text = json.dumps({"version": STATE_VERSION, "items": items}, indent=2, ensure_ascii=False) + "\n"
+    (ctx.local_dir / "state.json").write_text(text, encoding="utf-8")
+
+
+def _display(ctx: Context, path: Path) -> str:
+    try:
+        return "~/" + path.relative_to(ctx.home).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = print) -> int:
+    values = variables(ctx, machine_values(ctx, persist=not dry_run, out=out))
+    items, skipped = desired_items(ctx, values)
+    state = _load_state(ctx)
+
+    plans: list[tuple[Item, Plan]] = []
+    for item in items:
+        entry = state.get(state_key(item))
+        plans.append((item, item.plan(decode_baseline(item.kind, entry["baseline"]) if entry else None)))
+    wanted_keys = {state_key(item) for item in items}
+    for key, entry in state.items():
+        if key not in wanted_keys:
+            item = removal_item(entry)
+            plans.append((item, item.plan(decode_baseline(item.kind, entry["baseline"]))))
+
+    for note in skipped:
+        out(f"skip    {note}")
+    changes = [(item, plan) for item, plan in plans if plan.action != "ok"]
+    for item, plan in changes:
+        out(f"{plan.action:<7} {item.tool:<12} {_display(ctx, item.target)}{'  [modified outside repo]' if plan.drift else ''}")
+    drifted = [(item, plan) for item, plan in changes if plan.drift]
+
+    if dry_run:
+        for _, plan in changes:
+            out(plan.diff.rstrip("\n"))
+        out(f"dry run: {len(changes)} change(s), {len(drifted)} modified outside repo; nothing written")
+        return 1 if drifted else 0
+    if drifted and not force:
+        for _, plan in drifted:
+            out(plan.diff.rstrip("\n"))
+        out(
+            f"stopped: {len(drifted)} target(s) were modified outside this repo (diff: target -> repo). "
+            "Port the changes you want to keep into the repo sources and rerun, or rerun with --force to overwrite. "
+            "Nothing was written."
+        )
+        return 1
+
+    new_state: dict[str, Any] = {}
+    processed: set[str] = set()
+    written: set[Path] = set()
+    try:
+        for item, plan in plans:
+            key = state_key(item)
+            if plan.action != "ok":
+                plan.apply()
+                written.add(item.target)
+            if plan.baseline is not None:
+                new_state[key] = {
+                    "kind": item.kind,
+                    "tool": item.tool,
+                    "target": item.target.as_posix(),
+                    "baseline": encode_baseline(item, plan.baseline),
+                }
+            processed.add(key)
+    finally:
+        # 中途失败时，已处理的项也要更新基线，否则下次会被误判为漂移；没处理到的项保留旧基线。
+        _save_state(ctx, new_state | {k: v for k, v in state.items() if k not in processed})
+
+    out(f"{len(changes)} change(s) applied" if changes else "everything up to date")
+    if ctx.os == "windows" and ctx.system:
+        _windows_finish(ctx, restart_governor=governor_script(ctx) in written, out=out)
+    return 0
+
+
+def _windows_finish(ctx: Context, restart_governor: bool, out: Out) -> None:
+    message = windows.ensure_governor_task(ctx, governor_script(ctx), restart=restart_governor)
+    if message:
+        out(message)
+    if ctx.claude_dir.is_dir():
+        warning = windows.check_vscode_title(ctx)
+        if warning:
+            out(warning)

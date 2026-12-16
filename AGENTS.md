@@ -1,0 +1,29 @@
+# AGENTS.md
+
+本仓库是用户在所有机器上的全局 agent 指令、自写 skills 和工具偏好配置的唯一来源；`sync.py` 把它们渲染并部署到本机各工具目录。用法与目录说明见 [README.md](README.md)，部署清单（什么源写到哪里）见 [aimgr/targets.py](aimgr/targets.py)。
+
+## 改哪里
+
+| 要改的东西 | 位置 |
+| --- | --- |
+| 全局提示词（三个工具共用，含按工具/OS 的条件块） | `prompts/global.md`；改动前先征得用户同意，它就是用户的全局指令 |
+| 自写 skill | `skills/<name>/`；frontmatter 必须同时有 `name`（等于目录名）和 `description`，三个工具才都认 |
+| 工具偏好配置 | `config/<tool>/<file>`，OS 专属部分放 `<stem>.<os><suffix>` 叠加文件；只放用户主动设置的偏好 |
+| Windows 本机机制（agent-governor、notify hook） | `machine/windows/` |
+| 新工具、新目标路径、新模板变量 | `aimgr/targets.py` |
+
+改的永远是仓库里的源；`~` 下的目标文件是生成物。目标里有用户想保留的改动时，把它移植回源文件，而不是在目标上继续改。
+
+## 完成标准
+
+1. `python -m unittest` 全部通过。
+2. `python sync.py --dry-run` 列出的变更恰好是本次想要的，且没有 `[modified outside repo]`。
+3. 真正部署（不带 `--dry-run` 运行）会改写用户正在使用的 agent 配置：先把 dry-run 的 diff 给用户看，得到同意再运行。
+
+## 容易踩的坑
+
+- Claude Code 注入 CLAUDE.md 前会删掉块级 HTML 注释：要让 agent 看到的内容写成正文。模板的 `<!-- @if -->` 行渲染时已删除，不受影响。
+- Antigravity 会累加加载它找到的每个全局规则文件（`~/.gemini/GEMINI.md`、`~/.gemini/AGENTS.md`、`~/.gemini/config/rules/*.md` 等）：提示词只写到 `GEMINI.md` 一处，否则会重复加载。
+- 部署按字节比对：仓库统一 LF（`.gitattributes`）；`notify.ps1` 必须保留 UTF-8 BOM（Windows PowerShell 5.1 会把无 BOM 文件按 GBK 读）。
+- 配置里属于工具运行时状态的键（Codex `[projects.*]` 信任列表、Antigravity `globalPermissionGrants` 与 `*Migrat*` 标记、凭据）不进 `config/`：一旦声明，工具每次自动改写都会被判为漂移。
+- `local/state.json` 是漂移判定的基线；删掉它后，下次运行会把所有与期望不同的目标都当成在仓库外被改过。

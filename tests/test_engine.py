@@ -1,0 +1,154 @@
+import json
+import shutil
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+from aimgr.context import Context
+from aimgr.engine import run
+from aimgr.items import FileItem, TreeItem
+
+REPO = Path(__file__).resolve().parent.parent
+SKILLS = sorted(p.name for p in (REPO / "skills").iterdir() if p.is_dir())
+
+
+class EngineTest(unittest.TestCase):
+    """用仓库里真实的源文件，部署到临时 HOME。"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.home = self.tmp / "home"
+        for d in (".claude", ".codex", ".gemini"):
+            (self.home / d).mkdir(parents=True)
+        self.out: list[str] = []
+
+    def ctx(self, os_name="linux", **env):
+        return Context(repo=REPO, home=self.home, os=os_name, env=env, local_dir=self.tmp / "local", system=False)
+
+    def sync(self, ctx=None, **kwargs) -> int:
+        self.out.clear()
+        return run(ctx or self.ctx(), out=self.out.append, **kwargs)
+
+    def test_fresh_deploy_then_idempotent(self):
+        self.assertEqual(self.sync(), 0)
+        claude = (self.home / ".claude" / "CLAUDE.md").read_text("utf-8")
+        codex = (self.home / ".codex" / "AGENTS.md").read_text("utf-8")
+        self.assertTrue(claude.startswith("> Generated from "))
+        self.assertIn("Diagrams: ASCII", claude)
+        self.assertIn("Diagrams: Mermaid in chat replies", codex)
+        self.assertNotIn("Machine load", codex)
+        self.assertNotIn("<!-- @", claude)
+        for base in (".claude/skills", ".agents/skills", ".gemini/config/skills"):
+            for name in SKILLS:
+                self.assertTrue((self.home / base / name / "SKILL.md").is_file(), f"{base}/{name}")
+        codex_config = tomllib.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
+        self.assertTrue(codex_config["plugins"]["mattpocock-skills@mattpocock"]["enabled"])
+        self.assertNotIn("windows", codex_config)
+
+        self.assertEqual(self.sync(), 0)
+        self.assertEqual(self.out, ["everything up to date"])
+
+    def test_missing_tool_is_skipped(self):
+        shutil.rmtree(self.home / ".codex")
+        self.assertEqual(self.sync(), 0)
+        self.assertFalse((self.home / ".codex").exists())
+        self.assertFalse((self.home / ".agents").exists())
+        self.assertTrue(any(line.startswith("skip    codex:") for line in self.out))
+
+    def test_unmanaged_keys_survive_and_managed_keys_merge(self):
+        config = self.home / ".codex" / "config.toml"
+        config.write_text("model = \"old\"\n\n[projects.'d:\\x']\ntrust_level = \"trusted\"\n", encoding="utf-8")
+        # 首次运行时目标里已有不同的值且没有基线：按漂移处理
+        self.assertEqual(self.sync(), 1)
+        self.assertEqual(self.sync(force=True), 0)
+        data = tomllib.loads(config.read_text("utf-8"))
+        self.assertEqual(data["projects"]["d:\\x"]["trust_level"], "trusted")
+        self.assertNotEqual(data["model"], "old")
+
+    def test_drift_stops_without_writing_and_force_overwrites(self):
+        self.sync()
+        prompt = self.home / ".gemini" / "GEMINI.md"
+        skill = self.home / ".claude" / "skills" / SKILLS[0] / "SKILL.md"
+        settings = self.home / ".claude" / "settings.json"
+        prompt.write_text("edited\n", encoding="utf-8")
+        data = json.loads(settings.read_text("utf-8"))
+        data["model"] = "edited"
+        data["permissions"]["allow"] = ["Bash(ls)"]  # 非托管键：改动不算漂移
+        settings.write_text(json.dumps(data), encoding="utf-8")
+        original_skill = skill.read_bytes()
+        skill.write_bytes(b"edited\n")
+
+        self.assertEqual(self.sync(), 1)
+        self.assertEqual(prompt.read_text("utf-8"), "edited\n")
+        self.assertTrue(any("[modified outside repo]" in line and "GEMINI.md" in line for line in self.out))
+        self.assertTrue(any('! model: "edited" -> "opus"' in line for line in self.out))
+
+        self.assertEqual(self.sync(force=True), 0)
+        self.assertTrue(prompt.read_text("utf-8").startswith("> Generated from "))
+        self.assertEqual(skill.read_bytes(), original_skill)
+        data = json.loads(settings.read_text("utf-8"))
+        self.assertEqual(data["model"], "opus")
+        self.assertEqual(data["permissions"]["allow"], ["Bash(ls)"])
+
+    def test_dry_run_writes_nothing(self):
+        self.assertEqual(self.sync(dry_run=True), 0)
+        self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
+        self.assertFalse((self.tmp / "local" / "state.json").exists())
+
+    def test_items_removed_from_repo_are_pruned(self):
+        self.sync()
+        state_path = self.tmp / "local" / "state.json"
+        state = json.loads(state_path.read_text("utf-8"))
+        # 伪造"上次部署过、仓库里已删除"的一个文件、一个 skill 和一个配置键
+        stale_file = self.home / ".claude" / "old.md"
+        stale_file.write_bytes(b"x\n")
+        stale_dir = self.home / ".claude" / "skills" / "old-skill"
+        stale_dir.mkdir()
+        (stale_dir / "SKILL.md").write_text("x\n", encoding="utf-8")
+        settings = self.home / ".claude" / "settings.json"
+        data = json.loads(settings.read_text("utf-8"))
+        data["oldKey"] = {"nested": 1}
+        settings.write_text(json.dumps(data), encoding="utf-8")
+
+        state["items"]["file:" + stale_file.as_posix()] = {
+            "kind": "file", "tool": "claude", "target": stale_file.as_posix(),
+            "baseline": FileItem("claude", stale_file, b"x\n").plan(None).baseline,
+        }
+        state["items"]["tree:" + stale_dir.as_posix()] = {
+            "kind": "tree", "tool": "claude", "target": stale_dir.as_posix(),
+            "baseline": TreeItem("claude", stale_dir, stale_dir).plan(None).baseline,
+        }
+        key = "keys:" + settings.as_posix()
+        state["items"][key]["baseline"].append([["oldKey", "nested"], 1])
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+
+        self.assertEqual(self.sync(), 0)
+        self.assertFalse(stale_file.exists())
+        self.assertFalse(stale_dir.exists())
+        self.assertNotIn("oldKey", json.loads(settings.read_text("utf-8")))
+        self.assertEqual(self.sync(), 0)
+        self.assertEqual(self.out, ["everything up to date"])
+
+    def test_windows_adds_machine_section_governor_and_hook(self):
+        local = self.tmp / "local"
+        local.mkdir()
+        (local / "machine.toml").write_text('[windows]\nperf_cores = "0-11"\nperf_core_kind = "P-cores"\n', encoding="utf-8")
+        lad = self.tmp / "lad"
+        ctx = self.ctx("windows", LOCALAPPDATA=str(lad))
+        self.assertEqual(self.sync(ctx), 0)
+        claude = (self.home / ".claude" / "CLAUDE.md").read_text("utf-8")
+        self.assertIn(f"pwsh -NoProfile -File {(lad / 'agent-governor' / 'perfrun.ps1').as_posix()} --", claude)
+        self.assertIn("pinned to P-cores 0-11;", claude)
+        self.assertEqual(json.loads((lad / "agent-governor" / "perfrun.json").read_text("utf-8")), {"cores": "0-11"})
+        self.assertTrue((self.home / ".claude" / "hooks" / "notify.ps1").read_bytes().startswith(b"\xef\xbb\xbf"))
+        settings = json.loads((self.home / ".claude" / "settings.json").read_text("utf-8"))
+        command = settings["hooks"]["Notification"][0]["hooks"][0]["command"]
+        self.assertTrue(command.endswith(f"{(self.home / '.claude').as_posix()}/hooks/notify.ps1"))
+        codex_config = tomllib.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
+        self.assertEqual(codex_config["windows"]["sandbox"], "unelevated")
+
+
+if __name__ == "__main__":
+    unittest.main()
