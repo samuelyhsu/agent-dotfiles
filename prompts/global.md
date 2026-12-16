@@ -22,6 +22,10 @@
 - Write comments and docstrings in the repo's existing language (Simplified Chinese only if the repo has no established convention); keep all code, identifiers, literals, logs, errors, and CLI text ASCII.
 - Comment *why*, not *what*. State each fact once at its definition (type/field/function); never repeat it at call sites, wrappers, bodies, or tests.
 
+## Process files
+
+- In a git repo, put process files (notes, logs, temporary scripts and their output) in `scratch/` at the root of the current worktree, not in a system temp directory or the tool's own scratchpad. If the repo's `.gitignore` does not ignore `/scratch/`, add it there first. `git clean -x` deletes `scratch/` unless given `-e scratch` (with `-X`: `-e '!scratch'`).
+
 <!-- @if os=windows -->
 ## Machine load
 
