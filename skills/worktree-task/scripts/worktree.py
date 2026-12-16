@@ -1,0 +1,978 @@
+"""worktree 槽位引擎：并行或跨会话的任务在仓库旁的 <主检出目录名>.worktrees/<N>/ 里做，再合入 main。
+
+本文件随 worktree-task skill 部署在各 agent 工具的 skills 目录里，不在被操作的仓库里：
+仓库按当前目录定位。用法见同 skill 的 SKILL.md 与 reference.md，命令见 USAGE。
+仓库唯一能定制的是合入检查：被操作仓库的 tools/worktree_config.py 里的 select_project_checks，
+本文件保持语言无关；槽位上限、标题格式、CHANGELOG 规则对所有仓库一样。
+
+槽位「空闲」= HEAD 分离、工作区干净、不在合入中：只有刚加的槽位和合入成功后的槽位处在这个状态，
+take 只取这样的槽位。
+
+取槽位锁和合入锁都在 git 公共目录下，各工作树看到同一份；内容为「pid|开始时间|附注」，附注是持有者的槽位。
+合入停在冲突上时脚本已经退出，锁仍归那个槽位：它的 git 目录里留着 worktree-merge/，直到 --continue 或 --abort。
+所以合入锁要等持有者的进程不在了、它的槽位里也没有 worktree-merge/ 时才算失效。
+"""
+
+import argparse
+import importlib.util
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+# 引擎不在仓库里，提示要给出能照抄运行的完整命令
+CLI = f'python "{Path(__file__).resolve().as_posix()}"'
+
+USAGE = """\
+usage: python worktree.py <command>    (run it inside the main checkout or a slot)
+
+  status                          list slots (state, branch, commits vs main) and the merge lock
+  add [NAME] [--force]            add a slot detached at main (default name: next number)
+  take BRANCH                     take an idle slot (adding one if needed), create BRANCH there
+                                  from main, print the slot path
+  merge -m TITLE [-m BODY]...     in a slot: merge its branch into main ("merge(scope): ...")
+  merge --continue [-m BODY]...   after resolving conflicts (git add) or moving CHANGELOG lines
+  merge --abort                   give up this merge; the slot goes back to its branch
+"""
+
+CONFIG_REL_PATH = Path("tools") / "worktree_config.py"
+
+# 每个槽位都是一份独立的工作树和构建缓存；超过时由用户确认后 add --force
+MAX_SLOTS = 3
+# 发版只在 main 上做，任务分支只往它的 [Unreleased] 下加条目
+CHANGELOG_PATH = "CHANGELOG.md"
+MERGE_TITLE_PATTERN = re.compile(r"merge\(([^)]+)\): \S")
+COMMIT_SCOPE_PATTERN = re.compile(r"[a-z]+\(([^)]+)\)!?: ")
+
+TAKE_LOCK = "worktree-take.lock"
+MERGE_LOCK = "worktree-merge.lock"
+# 合入状态目录，放在槽位自己的 git 目录里
+MERGE_STATE = "worktree-merge"
+# 建锁文件和写入内容之间有一瞬间内容为空；空了这么久还没写进去，就是持有者在这中间崩溃了
+UNREADABLE_LOCK_AGE = 10.0
+EXIT_PAUSED = 3
+
+TAKE_LOCK_HINT = "if pid {pid} is gone, delete {path}"
+MERGE_LOCK_HINT = (
+    "a paused merge keeps it after its process exits: delete {path} only if pid {pid}"
+    " is gone and status does not show {note} as merging"
+)
+
+
+class Die(Exception):
+    """出错退出，退出码 1。"""
+
+
+class Paused(Exception):
+    """合入有意停下等人处理，退出码 3：合入锁和状态目录留给 --continue / --abort。"""
+
+
+@dataclass(frozen=True)
+class Check:
+    """合入检查项：check_env 在提交合并前运行，commands 在提交合并后按序执行。
+
+    commands 可以是命令序列（如 [["pytest"]]），也可以是接收 (here, main_tip, commit)
+    并返回命令序列的可调用对象。
+    """
+
+    name: str
+    commands: Any
+    check_env: Any = None
+
+
+def no_project_checks(_here: Path, _paths: list[str]) -> list[Check]:
+    return []
+
+
+def load_project_checks(here: Path):
+    """从工作树的 tools/worktree_config.py 取 select_project_checks(here, paths) -> [Check]。
+
+    paths 是合并相对 main 改动的路径；文件或函数不存在时仓库没有自己的检查。
+    """
+    config_path = here / CONFIG_REL_PATH
+    if not config_path.is_file():
+        return no_project_checks
+    # 脚本以 __main__ 运行时先注册自身为 worktree 模块，免得 worktree_config.py
+    # 执行 `from worktree import Check, Die` 时把本文件二次加载成另一份类对象
+    sys.modules.setdefault("worktree", sys.modules[__name__])
+    spec = importlib.util.spec_from_file_location(
+        "_worktree_project_config", config_path
+    )
+    if spec is None or spec.loader is None:
+        raise Die(f"could not load {config_path}")
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Die:
+        raise
+    except Exception as e:
+        raise Die(f"failed to load {config_path}: {e}") from e
+
+    selector = getattr(module, "select_project_checks", no_project_checks)
+    if not callable(selector):
+        raise Die(f"select_project_checks in {CONFIG_REL_PATH} must be callable")
+    return selector
+
+
+# ---- 命令执行 ----
+
+
+def run(cmd, cwd):
+    """运行命令并取回输出；git 输出一律按 UTF-8 解码，不受 Windows 本地代码页影响。"""
+    return subprocess.run(
+        cmd,
+        cwd=cwd,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def show(cmd, cwd):
+    """运行命令，输出直接给用户看。stdout 也转到 stderr：本脚本的 stdout 只放 add / take 打印的槽位路径。"""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    return subprocess.run(cmd, cwd=cwd, check=False, stdout=sys.stderr).returncode == 0
+
+
+def git(cwd, *args):
+    result = run(["git", "-c", "core.quotepath=off", *args], cwd)
+    if result.returncode != 0:
+        raise Die(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def git_ok(cwd, *args):
+    return run(["git", *args], cwd).returncode == 0
+
+
+def rev(cwd, name):
+    return git(cwd, "rev-parse", "--verify", "--quiet", name).strip()
+
+
+def lines(text):
+    return [line for line in text.splitlines() if line]
+
+
+def same_path(a, b):
+    def norm(p):
+        return os.path.normcase(os.path.realpath(p))
+
+    return norm(a) == norm(b)
+
+
+# ---- 仓库与槽位 ----
+
+
+@dataclass(frozen=True)
+class Repo:
+    here: Path  # 本脚本所在的工作树
+    main: Path  # 主检出
+    common: Path  # git 公共目录
+
+    @property
+    def slots_dir(self):
+        return self.main.parent / f"{self.main.name}.worktrees"
+
+    @property
+    def take_lock(self):
+        return self.common / TAKE_LOCK
+
+    @property
+    def merge_lock(self):
+        return self.common / MERGE_LOCK
+
+
+def worktrees(cwd):
+    """所有工作树的路径，第一个是主检出。"""
+    prefix = "worktree "
+    out = git(cwd, "worktree", "list", "--porcelain")
+    return [
+        Path(line[len(prefix) :])
+        for line in out.splitlines()
+        if line.startswith(prefix)
+    ]
+
+
+def load_repo():
+    here = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
+    common = git(
+        here, "rev-parse", "--path-format=absolute", "--git-common-dir"
+    ).strip()
+    if not git_ok(here, "show-ref", "--verify", "--quiet", "refs/heads/main"):
+        raise Die(f"{here} has no local main branch: slots branch from and merge into main")
+    return Repo(here=here, main=worktrees(here)[0], common=Path(common))
+
+
+def slots(repo):
+    return [
+        path
+        for path in worktrees(repo.here)[1:]
+        if same_path(path.parent, repo.slots_dir) and path.is_dir()
+    ]
+
+
+def current_branch(path):
+    return git(path, "branch", "--show-current").strip()
+
+
+def is_clean(path):
+    return git(path, "status", "--porcelain") == ""
+
+
+def state_dir(path):
+    return Path(git(path, "rev-parse", "--absolute-git-dir").strip()) / MERGE_STATE
+
+
+def is_merging(path):
+    try:
+        return state_dir(path).is_dir()
+    except Die:
+        return False
+
+
+def is_idle(path):
+    return not current_branch(path) and is_clean(path) and not is_merging(path)
+
+
+def sync_submodules(path):
+    """子模块检出跟上当前提交记录的版本。无 .gitmodules 时跳过，避免无子模块仓库多余调用 git。"""
+    if not (path / ".gitmodules").is_file():
+        return True
+    return show(["git", "submodule", "update", "--init", "--recursive"], path)
+
+
+# ---- 锁 ----
+
+
+@dataclass(frozen=True)
+class Holder:
+    pid: int
+    since: str
+    note: str
+
+
+def parse_holder(text):
+    parts = text.split("|", 2)
+    if len(parts) != 3 or not parts[0].isdigit():
+        return None
+    return Holder(pid=int(parts[0]), since=parts[1], note=parts[2])
+
+
+def read_text(path):
+    try:
+        return path.read_text("utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def process_alive(pid):
+    if sys.platform == "win32":
+        return _windows_process_alive(pid)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _windows_process_alive(pid):
+    # Windows 上 os.kill(pid, 0) 的 0 是 CTRL_C_EVENT，会向对方发信号；只能打开进程句柄查退出码
+    import ctypes
+    from ctypes import wintypes
+
+    process_query_limited_information = 0x1000
+    error_access_denied = 5
+    still_active = 259
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetExitCodeProcess.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    if not 0 < pid <= 0xFFFFFFFF:
+        return False
+    handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
+    if not handle:
+        # 拒绝访问说明进程在（属于别的用户或权限更高）；其余错误是进程不存在
+        return ctypes.get_last_error() == error_access_denied
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True
+        return code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def take_lock_stale(holder):
+    return not process_alive(holder.pid)
+
+
+def merge_lock_stale(holder):
+    if process_alive(holder.pid):
+        return False
+    slot = Path(holder.note) if holder.note else None
+    return not (slot and slot.is_dir() and is_merging(slot))
+
+
+def acquire_lock(path, note, is_stale, hint="", poll=5.0):
+    """O_CREAT|O_EXCL 建文件是原子的，建成的人拿到锁；拿不到时清掉失效的锁，否则等。"""
+    content = f"{os.getpid()}|{datetime.now().isoformat(timespec='seconds')}|{note}"
+    announced = False
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            pass
+        else:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(content)
+            return
+        held = read_text(path)
+        if held is None:
+            continue
+        holder = parse_holder(held)
+        if holder is None:
+            try:
+                stale = time.time() - path.stat().st_mtime > UNREADABLE_LOCK_AGE
+            except FileNotFoundError:
+                continue
+            if not stale:
+                time.sleep(min(poll, 0.1))
+                continue
+        elif not is_stale(holder):
+            if not announced:
+                advice = hint.format(pid=holder.pid, path=path, note=holder.note)
+                print(
+                    f"waiting for {path.name}: held by {holder.note or '(no slot)'}"
+                    f" (pid {holder.pid}, since {holder.since}); {advice}",
+                    file=sys.stderr,
+                )
+                announced = True
+            time.sleep(poll)
+            continue
+        print(f"removing stale lock {path.name} ({held})", file=sys.stderr)
+        # 再读一次：刚才那一刻之后它可能已被别人清掉并重新拿到
+        if read_text(path) == held:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+
+def release_lock(path):
+    # Windows 上别的进程正读着锁文件时删不掉（WinError 32）；读只占一瞬间，稍等再删
+    for _ in range(20):
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    path.unlink(missing_ok=True)
+
+
+# ---- status / add / take ----
+
+
+def cmd_status(repo):
+    print(
+        "main: " + git(repo.here, "log", "-1", "--format=%h %s", "main", "--").strip()
+    )
+    held = read_text(repo.merge_lock)
+    holder = parse_holder(held) if held is not None else None
+    if held is None:
+        print("merge lock: free")
+    elif holder is None:
+        print(f"merge lock: unreadable ({repo.merge_lock})")
+    else:
+        print(
+            f"merge lock: held by {holder.note} since {holder.since} (pid {holder.pid})"
+        )
+    for slot in slots(repo):
+        if is_merging(slot):
+            state = "merging"
+        elif is_idle(slot):
+            state = "idle"
+        else:
+            state = "busy"
+        tree = "clean" if is_clean(slot) else "dirty"
+        branch = current_branch(slot) or "(detached)"
+        ahead = git(slot, "rev-list", "--count", "main..HEAD").strip()
+        behind = git(slot, "rev-list", "--count", "HEAD..main").strip()
+        print(
+            f"{slot.name:<8} {state:<8} {tree:<6} {branch:<28} +{ahead} -{behind} vs main"
+        )
+    for path in worktrees(repo.here)[1:]:
+        if not path.is_dir():
+            print(f"missing worktree: {path} (git worktree prune)")
+        elif not same_path(path.parent, repo.slots_dir):
+            print(f"not a slot: {path}")
+
+
+def ignore_tasks(repo):
+    """让 git 忽略 .tasks：槽位里的链接若算未跟踪文件，槽位就永远不空闲。
+
+    仓库自己没忽略时写进公共目录的 info/exclude：只在本机生效、所有工作树共用、不改仓库文件。
+    模式不带结尾斜杠，才能同时匹配主检出里的目录和槽位里的符号链接。
+    """
+    if git_ok(repo.main, "check-ignore", "--quiet", "--no-index", ".tasks"):
+        return
+    exclude = repo.common / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    old = exclude.read_bytes() if exclude.is_file() else b""
+    sep = b"\n" if old and not old.endswith(b"\n") else b""
+    with exclude.open("ab") as f:
+        f.write(sep + b"# worktree-task records\n/.tasks\n")
+
+
+def link_tasks(repo, slot):
+    """槽位里的 .tasks 链到主检出的 .tasks/：任务记录只有一份，不随槽位复用或回收。"""
+    ignore_tasks(repo)
+    (repo.main / ".tasks").mkdir(exist_ok=True)
+    target = os.path.join("..", "..", repo.main.name, ".tasks")
+    try:
+        os.symlink(target, slot / ".tasks", target_is_directory=True)
+    except OSError as e:
+        raise Die(
+            f"cannot create the .tasks symlink in {slot}: {e}"
+            " (on Windows, turn on Developer Mode)"
+        ) from e
+
+
+def add_slot(repo, name=None, force=False):
+    existing = slots(repo)
+    if len(existing) >= MAX_SLOTS and not force:
+        raise Die(
+            f"there are already {len(existing)} slots (limit {MAX_SLOTS});"
+            " each new slot creates a separate working tree and build/cache"
+            f" directory: ask the user, then run {CLI} add --force"
+        )
+    if name is None:
+        numbers = [int(p.name) for p in existing if p.name.isdigit()]
+        name = str(max(numbers, default=0) + 1)
+    elif not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+        raise Die(f"invalid slot name: {name}")
+    path = repo.slots_dir / name
+    if path.exists():
+        raise Die(f"{path} already exists")
+    repo.slots_dir.mkdir(parents=True, exist_ok=True)
+    git(repo.here, "worktree", "add", "--quiet", "--detach", str(path), "main")
+    try:
+        link_tasks(repo, path)
+    except Die:
+        # 没有链接的槽位看上去也空闲，会被 take 复用
+        git_ok(repo.here, "worktree", "remove", "--force", str(path))
+        raise
+    if not sync_submodules(path):
+        raise Die(
+            f"slot {path} was added but its submodules failed to update;"
+            f" fix that, then run: git -C {path} submodule update --init --recursive"
+        )
+    return path
+
+
+def cmd_add(repo, name, force):
+    acquire_lock(repo.take_lock, "", take_lock_stale, TAKE_LOCK_HINT)
+    try:
+        path = add_slot(repo, name, force)
+    finally:
+        release_lock(repo.take_lock)
+    print(os.path.normpath(path))
+
+
+def check_branch_name(repo, branch):
+    # 分支名同时是任务目录名 .tasks/<分支名>
+    if "/" in branch:
+        raise Die(f"branch name may not contain '/': {branch}")
+    if not git_ok(repo.here, "check-ref-format", "--branch", branch):
+        raise Die(f"invalid branch name: {branch}")
+    if git_ok(repo.here, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"):
+        raise Die(f"branch {branch} already exists")
+
+
+def cmd_take(repo, branch):
+    check_branch_name(repo, branch)
+    acquire_lock(repo.take_lock, "", take_lock_stale, TAKE_LOCK_HINT)
+    try:
+        slot = next((s for s in slots(repo) if is_idle(s)), None)
+        if slot is None:
+            count = len(slots(repo))
+            if count >= MAX_SLOTS:
+                raise Die(
+                    f"no idle slot and already {count} slots (limit {MAX_SLOTS}):"
+                    f" ask the user, then run {CLI} add --force"
+                    " and take again"
+                )
+            slot = add_slot(repo)
+        git(slot, "switch", "--quiet", "-c", branch, "main")
+    finally:
+        release_lock(repo.take_lock)
+    # 复用的槽位还停在上次的合并提交，子模块要跟上 main
+    if not sync_submodules(slot):
+        raise Die(
+            f"{branch} is ready in {slot}, but its submodules failed to update;"
+            f" fix that, then run: git -C {slot} submodule update --init --recursive"
+        )
+    print(os.path.normpath(slot))
+
+
+# ---- merge ----
+
+
+def changed_paths(here, *revs):
+    """revs 之间改动的路径。重命名按删除加新增列出：挪出检查路径的文件也要触发检查。"""
+    return lines(git(here, "diff", "--name-only", "--no-renames", *revs, "--"))
+
+
+def has_precommit(path):
+    return (path / ".pre-commit-config.yaml").is_file()
+
+
+def require_precommit():
+    if not shutil.which("pre-commit"):
+        raise Die("pre-commit is not installed: pip install pre-commit")
+
+
+def select_checks(here, paths, project_checks=no_project_checks):
+    checks = []
+    if has_precommit(here):
+        checks.append(
+            Check(
+                name="pre-commit",
+                commands=lambda _here, main_tip, commit: [
+                    ["pre-commit", "run", "--from-ref", main_tip, "--to-ref", commit]
+                ],
+                check_env=require_precommit,
+            )
+        )
+    try:
+        selected = project_checks(here, list(paths))
+    except Die:
+        raise
+    except Exception as e:
+        raise Die(f"select_project_checks in {CONFIG_REL_PATH} failed: {e}") from e
+    for item in selected:
+        if not isinstance(item, Check):
+            raise Die(
+                f"select_project_checks in {CONFIG_REL_PATH} must return Check items"
+            )
+        checks.append(item)
+    return checks
+
+
+def check_environment(checks):
+    """合入检查要的工具和环境先查好，免得提交合并之后才失败、把已解决的冲突一并回退。"""
+    for check in checks:
+        if check.check_env is None:
+            continue
+        try:
+            check.check_env()
+        except Die:
+            raise
+        except RuntimeError as e:
+            raise Die(str(e)) from e
+
+
+def run_check(check, here, main_tip, commit):
+    cmds = (
+        check.commands(here, main_tip, commit)
+        if callable(check.commands)
+        else check.commands
+    )
+    for cmd in cmds:
+        if not show(cmd, here):
+            raise Die(f"merge check failed: {check.name} ({' '.join(cmd)})")
+
+
+def unreleased(text):
+    """CHANGELOG 中 Unreleased 一节的行。Unreleased 是唯一不以数字开头的「## [」标题。"""
+    out = set()
+    on = False
+    for line in text.splitlines():
+        if line.startswith("## ["):
+            on = not line[4:5].isdigit()
+        elif on:
+            out.add(line)
+    return out
+
+
+def added_lines(here, base, branch, path):
+    out = []
+    in_hunk = False
+    for line in git(here, "diff", "-U0", base, branch, "--", path).splitlines():
+        if line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith("+"):
+            out.append(line[1:])
+    return out
+
+
+def changelog_misplaced(here, main_tip, branch):
+    """分支加在 Unreleased 下、在合并结果（暂存区）里却已不在 Unreleased 下的行。
+
+    分支拉出之后 main 发过版时，这些行在三方合并里不冲突，却会落到刚发布的版本下面。
+    """
+
+    def show_file(spec):
+        result = run(["git", "show", spec], here)
+        return result.stdout if result.returncode == 0 else ""
+
+    base = git(here, "merge-base", main_tip, branch).strip()
+    if CHANGELOG_PATH not in changed_paths(here, base, branch):
+        return []
+    theirs = unreleased(show_file(f"{branch}:{CHANGELOG_PATH}"))
+    merged = unreleased(show_file(f":{CHANGELOG_PATH}"))
+    return [
+        line
+        for line in added_lines(here, base, branch, CHANGELOG_PATH)
+        if line.strip() and line in theirs and line not in merged
+    ]
+
+
+def main_checkout_ready(repo):
+    if current_branch(repo.main) != "main":
+        raise Die(f"the main checkout {repo.main} is not on main")
+    changed = lines(git(repo.main, "status", "--porcelain", "--untracked-files=no"))
+    if changed:
+        raise Die(
+            f"the main checkout {repo.main} has uncommitted changes to tracked files"
+            f" ({'; '.join(changed[:5])}): commit or stash them first; for a submodule,"
+            f" run git -C {repo.main} submodule update --init --recursive instead"
+        )
+
+
+def pause(message):
+    print(message, file=sys.stderr)
+    print(
+        "\nThe merge lock stays with this slot; other merges wait until you finish:\n"
+        f"  {CLI} merge --continue [-m BODY]"
+        "   (say in BODY how you resolved it)\n"
+        f"  {CLI} merge --abort",
+        file=sys.stderr,
+    )
+    raise Paused
+
+
+def read_state(state, name):
+    return (state / name).read_text("utf-8")
+
+
+def validate_merge_title(here, branch, title):
+    match = MERGE_TITLE_PATTERN.match(title)
+    if not match:
+        raise Die("title must look like: merge(scope): what this task achieved")
+    scope = match.group(1)
+    subjects = git(here, "log", "--format=%s", f"main..{branch}").splitlines()
+    scopes = sorted(
+        {m.group(1) for s in subjects if (m := COMMIT_SCOPE_PATTERN.match(s))}
+    )
+    if scopes and scope not in scopes:
+        raise Die(
+            f"scope '{scope}' is not used by any commit on {branch}"
+            f" (they use: {' '.join(scopes)})"
+        )
+
+
+def merge_start(repo, title, body):
+    here = repo.here
+    if same_path(here, repo.main):
+        raise Die("merge runs in a slot, not in the main checkout")
+    if is_merging(here):
+        raise Die("a merge is already in progress here: use --continue or --abort")
+    branch = current_branch(here)
+    if not branch:
+        raise Die("HEAD is detached: check out the task branch first")
+    if branch == "main":
+        raise Die("this slot is on main")
+    if not is_clean(here):
+        raise Die("commit or remove the changes in this slot first")
+    if git(here, "rev-list", "--count", f"main..{branch}").strip() == "0":
+        raise Die(f"{branch} has no commits that main lacks")
+    validate_merge_title(here, branch, title)
+    main_checkout_ready(repo)
+    check_environment(
+        select_checks(
+            here, changed_paths(here, f"main...{branch}"), load_project_checks(here)
+        )
+    )
+
+    acquire_lock(repo.merge_lock, str(here), merge_lock_stale, MERGE_LOCK_HINT)
+    main_tip = rev(here, "main")
+    state = state_dir(here)
+    try:
+        state.mkdir()
+        values = {"branch": branch, "main": main_tip, "title": title, "body": body}
+        for name, value in values.items():
+            (state / name).write_text(value, "utf-8")
+        git(here, "switch", "--quiet", "--detach", main_tip)
+        result = run(["git", "merge", "--no-ff", "--no-commit", branch], here)
+        if result.returncode != 0:
+            conflicts = lines(git(here, "diff", "--name-only", "--diff-filter=U"))
+            if not conflicts:
+                raise Die(
+                    f"git merge failed: {(result.stdout + result.stderr).strip()}"
+                )
+            (state / "conflicts").write_text("\n".join(conflicts), "utf-8")
+            sync_submodules(here)
+            listing = "\n".join(f"  {c}" for c in conflicts)
+            pause(
+                f"Conflicts merging {branch} into main ({main_tip[:7]}):\n{listing}\n"
+                "Resolve them here, then git add the files."
+            )
+        if not sync_submodules(here):
+            raise Die("could not update the submodules to the merge result")
+        commit = merge_finish(repo, state, branch, main_tip)
+    except Paused:
+        raise
+    except BaseException:
+        merge_failed(repo, state, branch, main_tip)
+        raise
+    merge_done(repo, state, branch, main_tip, commit)
+
+
+def merge_continue(repo, body):
+    here = repo.here
+    state = state_dir(here)
+    if not state.is_dir():
+        raise Die("no merge in progress in this slot")
+    held = read_text(repo.merge_lock)
+    holder = parse_holder(held) if held is not None else None
+    if holder is None or not same_path(holder.note, here):
+        raise Die(
+            "this slot no longer holds the merge lock: run merge --abort and merge again"
+        )
+    branch = read_state(state, "branch")
+    main_tip = read_state(state, "main")
+    if rev(here, "main") != main_tip:
+        raise Die(
+            "main moved since this merge started: run merge --abort and merge again"
+        )
+    if not git_ok(here, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
+        raise Die(
+            f"git has no merge in progress here (concluded by hand as"
+            f" {rev(here, 'HEAD')[:7]}?): run merge --abort and merge again"
+        )
+    check_environment(
+        select_checks(
+            here,
+            changed_paths(here, "--cached", main_tip),
+            load_project_checks(here),
+        )
+    )
+    if body:
+        old = read_state(state, "body")
+        (state / "body").write_text(f"{old}\n\n{body}" if old else body, "utf-8")
+    try:
+        commit = merge_finish(repo, state, branch, main_tip)
+    except Paused:
+        raise
+    except BaseException:
+        merge_failed(repo, state, branch, main_tip)
+        raise
+    merge_done(repo, state, branch, main_tip, commit)
+
+
+def merge_finish(repo, state, branch, main_tip):
+    """提交合并、跑合入检查、把 main 快进到合并提交。main 在最后一步才动，之前失败时它不变。"""
+    here = repo.here
+
+    unresolved = lines(git(here, "diff", "--name-only", "--diff-filter=U"))
+    if unresolved:
+        pause("Still unresolved:\n" + "\n".join(f"  {p}" for p in unresolved))
+    if not git_ok(here, "diff", "--quiet"):
+        pause("Unstaged changes: git add what belongs to the merge, drop the rest.")
+    untracked = lines(git(here, "ls-files", "--others", "--exclude-standard"))
+    if untracked:
+        pause(
+            "Untracked files: git add what belongs to the merge, delete the rest:\n"
+            + "\n".join(f"  {p}" for p in untracked)
+        )
+    misplaced = changelog_misplaced(here, main_tip, branch)
+    if misplaced:
+        pause(
+            f"These CHANGELOG lines from {branch} are no longer under [Unreleased]"
+            " (main released a version after the branch started).\n"
+            "Move them back under it and git add:\n"
+            + "\n".join(f"  {line}" for line in misplaced)
+        )
+
+    # 从合并结果里重读检查，分支对 worktree_config.py 的修改在本次合入就生效
+    checks = select_checks(
+        here, changed_paths(here, "--cached", main_tip), load_project_checks(here)
+    )
+    check_environment(checks)
+    names = [c.name for c in checks]
+    trailers = ["--trailer", f"Merge-Check: {', '.join(names) or 'none'}"]
+    conflicts_file = state / "conflicts"
+    if conflicts_file.is_file():
+        conflicts = lines(conflicts_file.read_text("utf-8"))
+        trailers += ["--trailer", f"Conflicts: {', '.join(conflicts)}"]
+    title = read_state(state, "title")
+    body = read_state(state, "body")
+    message = state / "message"
+    message.write_text(f"{title}\n\n{body}\n" if body else f"{title}\n", "utf-8")
+    # 跳过提交钩子：下面的合入检查对整个合并范围跑同样的 pre-commit，失败时也说得清是哪一步
+    git(here, "commit", "--quiet", "--no-verify", "-F", str(message), *trailers)
+    commit = rev(here, "HEAD")
+
+    print(
+        f"==> merge check ({', '.join(names) or 'none'}) on {commit[:7]}",
+        file=sys.stderr,
+    )
+    for check in checks:
+        run_check(check, here, main_tip, commit)
+    if not is_clean(here):
+        changed = lines(git(here, "status", "--porcelain"))[:5]
+        raise Die(f"the merge check left changes in the slot: {'; '.join(changed)}")
+    if rev(here, "main") != main_tip:
+        raise Die("main moved during the check: merge again")
+    main_checkout_ready(repo)
+    git(repo.main, "merge", "--quiet", "--ff-only", commit)
+    return commit
+
+
+def merge_done(repo, state, branch, main_tip, commit):
+    """main 已经快进，之后的步骤失败也不再回滚。"""
+    # 主检出的子模块也要跟上，否则它显得被改过，下一次合入会因主检出不干净被拒绝；
+    # 所以在放锁之前做
+    raw = git(repo.main, "diff", "--raw", main_tip, commit)
+    gitlink_changed = " 160000 " in raw or ":160000 " in raw
+    if gitlink_changed and not sync_submodules(repo.main):
+        print(
+            "warning: could not update the submodules of the main checkout;"
+            f" run: git -C {repo.main} submodule update --init --recursive",
+            file=sys.stderr,
+        )
+    # 先放锁再删状态目录：状态目录在，锁就算持有进程已退出也有效，别人不会在这中间把它当失效清掉
+    release_lock(repo.merge_lock)
+    shutil.rmtree(state)
+    if not git_ok(repo.here, "branch", "--quiet", "-d", branch):
+        print(f"warning: could not delete branch {branch}", file=sys.stderr)
+    print(f"merged {branch} into main as {commit[:7]}; slot {repo.here.name} is idle")
+
+
+def merge_failed(repo, state, branch, main_tip):
+    """合入中途出错时的收尾：main 没有动过，槽位回到任务分支，锁放掉。"""
+    here = repo.here
+    print("merge failed: main is unchanged", file=sys.stderr)
+    head = run(["git", "rev-parse", "HEAD"], here).stdout.strip()
+    if git_ok(here, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
+        git_ok(here, "merge", "--abort")
+    elif head != main_tip:
+        print(f"the merge commit was {head[:7]}", file=sys.stderr)
+    if git_ok(here, "switch", "--quiet", branch):
+        sync_submodules(here)
+        print(f"slot is back on {branch}", file=sys.stderr)
+    else:
+        print(
+            f"could not switch back to {branch}: clean up, then git switch {branch}",
+            file=sys.stderr,
+        )
+    release_lock(repo.merge_lock)
+    shutil.rmtree(state, ignore_errors=True)
+
+
+def merge_abort(repo):
+    here = repo.here
+    state = state_dir(here)
+    if not state.is_dir():
+        raise Die("no merge in progress in this slot")
+    branch = read_state(state, "branch")
+    if git_ok(here, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
+        git(here, "merge", "--abort")
+    git(here, "switch", "--quiet", branch)
+    sync_submodules(here)
+    held = read_text(repo.merge_lock)
+    holder = parse_holder(held) if held is not None else None
+    if holder is not None and same_path(holder.note, here):
+        release_lock(repo.merge_lock)
+    shutil.rmtree(state)
+    print(f"merge aborted; slot is back on {branch}")
+
+
+# ---- 入口 ----
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        prog="worktree.py",
+        usage=USAGE,
+        add_help=False,
+    )
+    parser.add_argument("-h", "--help", action="store_true")
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("status")
+    add = sub.add_parser("add")
+    add.add_argument("name", nargs="?")
+    add.add_argument("--force", action="store_true")
+    take = sub.add_parser("take")
+    take.add_argument("branch")
+    merge = sub.add_parser("merge")
+    mode = merge.add_mutually_exclusive_group()
+    mode.add_argument("--continue", dest="resume", action="store_true")
+    mode.add_argument("--abort", action="store_true")
+    merge.add_argument("-m", dest="messages", action="append", default=[])
+    return parser, parser.parse_args(argv)
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+    # 被终止时也走 merge 的收尾逻辑，免得 main 之外的现场停在半路
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(
+                getattr(signal, name), lambda signum, _: sys.exit(128 + signum)
+            )
+
+    parser, args = parse_args(sys.argv[1:] if argv is None else argv)
+    if args.help or args.command is None:
+        print(USAGE, end="")
+        return 0 if args.help else 2
+    try:
+        repo = load_repo()
+        if args.command == "status":
+            cmd_status(repo)
+        elif args.command == "add":
+            cmd_add(repo, args.name, args.force)
+        elif args.command == "take":
+            cmd_take(repo, args.branch)
+        elif args.resume:
+            merge_continue(repo, "\n\n".join(args.messages))
+        elif args.abort:
+            if args.messages:
+                parser.error("merge --abort takes no -m")
+            merge_abort(repo)
+        else:
+            if not args.messages:
+                parser.error("merge needs -m 'merge(scope): ...'")
+            merge_start(repo, args.messages[0], "\n\n".join(args.messages[1:]))
+    except Die as e:
+        print(f"worktree.py: {e}", file=sys.stderr)
+        return 1
+    except Paused:
+        return EXIT_PAUSED
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

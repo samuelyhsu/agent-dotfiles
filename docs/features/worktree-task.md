@@ -1,0 +1,78 @@
+---
+code:
+  - skills/worktree-task/**
+  - tests/test_worktree.py
+---
+
+# worktree 任务
+
+## 用途
+
+给所有仓库提供同一套并行任务流程：要并行、跨会话或在 agent 之间交接的任务，放在仓库旁常驻的 worktree 槽位里做，经受控检查合入 `main`。它作为全局 skill `worktree-task` 由 `sync.py` 部署到三个工具，被操作的仓库里不需要任何文件。
+
+可观测结果：
+
+- 主检出旁出现 `<主检出目录名>.worktrees/`，内含编号槽位 `1/`、`2/`……，每个槽位里有指向主检出 `.tasks/` 的符号链接。
+- `git log --first-parent main` 上每个任务一个合并提交 `merge(<scope>): ...`，带 `Merge-Check:` trailer，发生过冲突时带 `Conflicts:`。
+- 主检出的 `.tasks/<任务名>/` 存放任务记录；仓库自己没忽略 `.tasks` 时，引擎往 `.git/info/exclude` 追加 `/.tasks`。
+
+操作步骤、合入流程、暂停条件、配置项和限制写在随 skill 部署的 [SKILL.md](../../skills/worktree-task/SKILL.md) 与 [reference.md](../../skills/worktree-task/reference.md) 里，本文不重复，只写维护引擎时要守住的东西。
+
+## 入口与关键符号
+
+- `skills/worktree-task/scripts/worktree.py`：CLI 子命令 `status`、`add`、`take`、`merge`（`--continue`、`--abort`）。先找这些符号：`load_repo`、`load_project_checks`、`Check`、`Die`、`Paused`、`is_idle`、`ignore_tasks`、`acquire_lock`、`merge_lock_stale`、`process_alive`、`select_checks`、`check_environment`、`merge_finish`、`changelog_misplaced`。
+- `skills/worktree-task/assets/TASK.md`：任务记录模板。
+
+## 流程
+
+```mermaid
+flowchart TD
+    take["take 任务名：取空闲槽位，不够且未到上限时 add；从 main 拉同名分支"] --> work["在槽位里开发并提交到任务分支"]
+    work --> merge["用户说合入：merge -m 'merge(scope): ...'"]
+    merge --> pre["校验标题与 scope、主检出干净、各检查的 check_env"]
+    pre --> start["取合入锁，建合入状态目录，槽位切到 main，git merge --no-ff --no-commit"]
+    start -->|冲突| pause["退出码 3，合入锁留给本槽位"]
+    start -->|无冲突| changelog["做 CHANGELOG 错位检查，从合并结果里重读仓库的检查"]
+    pause -->|解决并 git add 后 merge --continue| pre2["校验 main 未动与各检查的 check_env"]
+    pre2 --> changelog
+    pause -->|merge --abort| back["槽位回到任务分支，放锁"]
+    changelog -->|错位| pause
+    changelog --> check["提交合并，按序执行合入检查"]
+    check -->|失败或工作树变脏| back
+    check -->|通过| ff["主检出的 main 快进到合并提交，删任务分支，槽位空闲"]
+```
+
+所有命令在调用进程内同步执行；取槽位和合入分别由 git 公共目录下的 `worktree-take.lock`、`worktree-merge.lock` 跨进程串行。
+
+## 不变式与边界情况
+
+- 仓库按当前目录定位，不按脚本位置：引擎部署在工具目录里，不在任何仓库里。`test_runs_from_a_subdirectory_of_the_main_checkout`
+- 仓库没有本地 `main` 分支时，任何命令都在动手前拒绝。`test_refuses_a_repo_without_main`
+- `.tasks` 必须被忽略，否则槽位里的链接是未跟踪文件，槽位永远不空闲；仓库已忽略时不写 `info/exclude`。`test_slot_links_tasks_to_the_main_checkout`、`test_tasks_already_ignored_by_the_repo_are_left_alone`
+- `main` 只在最后一步快进；提交合并或合入检查失败时 `main` 不动，槽位回到任务分支，合入锁释放。`test_failed_check_leaves_main_unchanged`
+- 提交合并之前停下而不回退：冲突未解、有未暂存或未跟踪文件、或 `check_env` 不满足时，已解决的冲突留在槽位里等 `--continue`。`test_continue_refuses_unresolved_files`、`test_continue_pauses_on_untracked_files`、`test_continue_checks_the_environment_before_committing`
+- 环境检查早失败：合并开始前先跑选中检查的 `check_env`，失败时不拿锁、不切离分支。`test_project_check_env_fails_before_taking_lock`
+- 路径匹配按 `--no-renames`，把文件挪出受检路径也触发对应检查。`test_moving_a_file_out_of_a_checked_path_still_triggers_project_check`
+- 进 `main` 的就是合入检查验证过的合并提交：`--continue` 时 `main` 已移动则拒绝（`test_continue_refuses_when_main_moved`）；检查运行期间 `main` 被并发移动 `unguarded`。
+- 槽位空闲 = HEAD 分离、工作区干净、不在合入中，`take` 只复用空闲槽位。`test_take_skips_busy_slots`、`test_take_reuses_an_idle_slot`
+- 槽位数到 `MAX_SLOTS` 后 `take`、`add` 都拒绝，只有 `add --force` 放行。`test_take_refuses_when_slots_are_full`、`test_add_respects_the_limit_unless_forced`
+- 冲突暂停时进程已退出，但状态目录在，合入锁就仍归该槽位。`test_paused_merge_keeps_its_lock`
+- 判断锁持有进程是否存活时不向它发信号（Windows 上 `os.kill(pid, 0)` 会发 CTRL_C_EVENT）。`test_process_alive_does_not_signal_the_process`
+- 分支名即任务目录名：不含 `/`、是合法分支名且尚不存在。`test_take_validates_the_branch_name`
+- 分支加在根目录 `CHANGELOG.md` 的 `## [Unreleased]` 下的行，合并后仍须在 `[Unreleased]` 下，否则暂停。`test_changelog_lines_stay_unreleased`、`test_changelog_lines_moved_by_a_release_pause_the_merge`
+- 仓库配置文件加载失败或 `select_project_checks` 不可调用时，合入在拿锁前报错。`test_invalid_config_fails_fast`
+- 仓库含 `.gitmodules` 时新槽位初始化子模块（`test_add_initializes_submodules`）；`take` 复用槽位、合并、回退与快进主检出之后的子模块同步 `unguarded`。
+- 合入前主检出必须在 `main` 上，且已跟踪文件没有未提交修改。`test_merge_needs_a_clean_main_checkout_on_main`
+
+## 决策
+
+本仓库没有 `docs/adr/`，塑造本特性的取舍记在这里：
+
+- **引擎随 skill 部署**：`sync.py` 把 skill 目录原样复制到三个工具，每份自带引擎和任务模板，互不依赖，任何仓库不拷脚本就能用。代价是这套流程只随个人全局配置存在，不随仓库分发给别人。
+- **开始与收尾合成一个 skill**：两者共用引擎和任务记录规则，分开只会多一条常驻的 description。
+- **仓库只能定制合入检查**：引擎不知道各语言怎么构建和测试，`select_project_checks` 是唯一扩展点；槽位上限、标题与 scope 规则、CHANGELOG 位置对所有仓库一样，免得每个仓库各写一套。文件仍叫 `tools/worktree_config.py`，与 ai_project_template 派生项目已有的文件同名；那里的其他配置项引擎不再读取，也不报错。
+- **`.tasks` 经 `info/exclude` 忽略**：不要求被操作的仓库改 `.gitignore`；模式不带结尾斜杠，才能同时匹配槽位里的符号链接。
+- **槽位在仓库旁、常驻并按编号复用**：放在主检出之外，会话不会同时加载两份 `AGENTS.md`，主检出的 `git clean -x` 也删不到槽位；各语言的构建和依赖缓存可以跨任务复用。
+- **合入用 `--no-ff`，`main` 只快进**：保留分支上的真实提交，便于审查和整组回退；先在槽位里验证合并结果再推进 `main`，主检出不会停在半合并状态。
+- **发版只在 `main` 上做，任务记录不提交**：并行分支不会撞版本号，仓库历史里也不堆进度噪声。
+- **引擎只用 Python 标准库**：跨平台一致；Windows 上 Git Bash 的 `ln -s` 默认复制目录而不是建链接，符号链接要由 Python 创建。

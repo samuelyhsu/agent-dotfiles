@@ -8,6 +8,7 @@
 | --- | --- |
 | 全局提示词（三个工具共用，含按工具/OS 的条件块） | `prompts/global.md`；改动前先征得用户同意，它就是用户的全局指令 |
 | 自写 skill | `skills/<name>/`；frontmatter 必须同时有 `name`（等于目录名）和 `description`，三个工具才都认 |
+| worktree 任务（槽位引擎、任务流程） | `skills/worktree-task/`；改之前读 [docs/features/worktree-task.md](docs/features/worktree-task.md) |
 | 工具偏好配置 | `config/<tool>/<file>`，OS 专属部分放 `<stem>.<os><suffix>` 叠加文件；只放用户主动设置的偏好 |
 | Windows 本机机制（agent-governor、notify hook） | `machine/windows/` |
 | 新工具、新目标路径、新模板变量 | `aimgr/targets.py` |
