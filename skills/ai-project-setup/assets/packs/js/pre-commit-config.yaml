@@ -1,0 +1,7 @@
+repos:
+  - repo: https://github.com/biomejs/pre-commit
+    rev: v2.6.11
+    hooks:
+      # 格式化、整理 import、lint 并应用安全修复；JSON 与 YAML 交给 prettier，这里只匹配 JS/TS 与 CSS
+      - id: biome-check
+        files: \.([cm]?[jt]sx?|css)$

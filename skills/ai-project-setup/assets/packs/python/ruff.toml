@@ -1,0 +1,4 @@
+# Python 的格式化与检查（钩子见 .pre-commit-config.yaml）。行宽与检查规则都用 Ruff 的默认值。
+# 自动修复会按目标版本改写法（如 lru_cache(maxsize=None) 改成 cache），设高了会改出旧 Python
+# 跑不了的代码。取 Ubuntu 22.04 LTS 自带的 3.10。
+target-version = "py310"

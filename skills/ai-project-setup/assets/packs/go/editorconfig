@@ -1,0 +1,3 @@
+# gofmt 用 tab 缩进
+[*.go]
+indent_style = tab

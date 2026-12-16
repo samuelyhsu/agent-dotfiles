@@ -1,0 +1,11 @@
+// JS/TS 与 CSS 的格式化与检查（钩子见 .pre-commit-config.yaml）。$schema 里的版本与钩子的 rev 一起改
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  // 沿用 .gitignore 的忽略规则
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "ignoreUnknown": true },
+  // 与 .editorconfig 一致用空格缩进（Biome 默认用 tab）
+  "formatter": { "indentStyle": "space" },
+  // JSON 由 prettier 格式化，Biome 不处理，免得两个格式化器来回改
+  "json": { "formatter": { "enabled": false }, "linter": { "enabled": false } },
+}

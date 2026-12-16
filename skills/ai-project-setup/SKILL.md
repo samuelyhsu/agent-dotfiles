@@ -1,0 +1,47 @@
+---
+name: ai-project-setup
+description: Adapt a repo, new or existing, to the AI development workflow (AGENTS.md as the rules entry, pre-commit format gates, worktree merge checks, editor settings, language packs), or bring an adapted repo up to date with this skill. Use when creating a repo; when asked to set up, adapt or upgrade a repo for agents, pre-commit or formatters; or after this skill changed.
+---
+
+# AI project setup
+
+Brings a repo to the state this skill's assets describe: AGENTS.md as the one rules file every agent reads, pre-commit hooks that format and check each commit, `tools/worktree_config.py` with the merge checks of the worktree-task skill, editor settings that format on save exactly as the hooks do, and a shared project skills directory when the repo has project skills. The same run serves a new repo, an existing one and a repo adapted by an older version of this skill: every run compares the repo against the current assets, and the repo carries no version marker.
+
+## Assets
+
+`assets/base/` applies to every repo; `assets/packs/<pack>/` applies when the repo uses that language ([packs.md](packs.md)). An asset's path is its target path with the leading dot of the first segment dropped (`assets/base/vscode/settings.json` is `.vscode/settings.json`, `assets/packs/cpp/clang-tidy` is `.clang-tidy`), so the assets never act on this skill's own directory. A target file assembles the base asset and each applied pack's asset of the same name, in the order of the table in packs.md.
+
+Asset comments are Chinese. In a repo whose comments are in English, translate them when applying, and compare comments by meaning, not bytes, on later runs.
+
+**Style files** (`.editorconfig`, `.markdownlint.jsonc` and each pack's own files: `.ruff.toml`, `.clang-format`, `.clang-tidy`, `.gersemirc`, `biome.jsonc`, `tools/pre-commit/psscriptanalyzer.ps1`) belong to the skill: the assembled assets replace the whole file, except the project values packs.md names, which the repo keeps.
+
+**Mixed files** (`.pre-commit-config.yaml`, `.gitignore`, `.gitattributes`, `.vscode/settings.json`, `.vscode/extensions.json`, `AGENTS.md`, `README.md`) merge entry by entry. Every skill entry is present and equal to its asset; the repo's own entries stay, after the skill's; an entry of a pack the repo no longer uses goes. An entry is:
+
+| File | Entry |
+| --- | --- |
+| `.pre-commit-config.yaml` | a `repo` block, keyed by URL (`local` hooks by hook id), with its comments; top-level keys come from the base asset |
+| `.gitignore`, `.gitattributes` | a pattern line with the comment above it |
+| `.vscode/settings.json` | a top-level key |
+| `.vscode/extensions.json` | a recommended extension id |
+| `AGENTS.md`, `README.md` | a section by heading, and inside it a bullet, table row or paragraph |
+
+A hook whose `rev` in the repo is newer than the asset's keeps the repo's `rev`; report that the assets are behind.
+
+Where the repo already formats or lints the same files another way (a `black` hook, `.prettierrc`, an `.eslintrc` the Biome pack replaces, another markdownlint config), the skill's setup wins: removing the old setup is an item of the change list.
+
+## Steps
+
+1. **Preflight**: `git status --porcelain` is empty; otherwise stop and ask.
+2. **Survey**: the languages the repo uses (`git ls-files`, build manifests) and the packs they select; every asset target, classified as missing, equal or different; formatter and linter setups a pack would replace; the legacy parts, CLAUDE.md files and project skills in [reference.md](reference.md); README, AGENTS.md, ARCHITECTURE.md; the build, test and lint commands (README, CI, build files). Done when every asset target and every item of reference.md's lists is classified.
+3. **Change list**: one item per change, each with what it does, why, and its side effects: files the first full-repo format will rewrite, configs it replaces, tools each developer must install, Windows symlink prerequisites. On an adapted repo the list holds only differences; an empty list means the repo is up to date. A repo with no README also needs the one-sentence description its minimal README starts from: ask for it in this round.
+4. **Stop**: present the list; the user picks the items.
+5. **Apply** the picked items by the rules above and in [reference.md](reference.md). Ask the user for every fact AGENTS.md or the merge checks need that the repo does not show.
+6. **Install** the hook: `pre-commit install`.
+7. **Commit**, only when the user says so, as up to three commits in the repo's commit style:
+   1. the adaptation (its hooks run on the files it stages);
+   2. `pre-commit run --all-files`, repeated until it passes; the files it changed, alone;
+   3. that commit's full SHA appended to `.git-blame-ignore-revs` under a comment line naming it.
+
+   Skip 2 and 3 when step 2 changes nothing. Push only when the user says so.
+8. **Verify**: the completion criteria in AGENTS.md pass; `pre-commit run --all-files` passes without changing a file; `git rev-parse --git-path hooks/pre-commit` exists; a fresh survey finds nothing to change. Done when each holds or its failure is in the report.
+9. **Report**: items applied and declined, the tools each developer must install, each verification result. Suggest the architecture-doc skill when the repo has no ARCHITECTURE.md.

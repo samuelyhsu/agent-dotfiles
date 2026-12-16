@@ -1,0 +1,11 @@
+repos:
+  - repo: local
+    hooks:
+      # rustfmt 随 Rust 工具链安装，pre-commit 钉不住版本。用 cargo fmt：它从 Cargo.toml 读 edition，
+      # 直接调 rustfmt 时默认按 2015 edition 解析。cargo fmt 格式化整个 workspace，不只是暂存的文件
+      - id: rustfmt
+        name: rustfmt
+        entry: cargo fmt --all
+        language: unsupported
+        types: [rust]
+        pass_filenames: false

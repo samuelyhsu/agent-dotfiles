@@ -1,0 +1,95 @@
+---
+code:
+  - skills/ai-project-setup/**
+---
+
+# AI 项目适配
+
+## 用途
+
+全局 skill `ai-project-setup` 由 `sync.py` 部署到三个工具，把任意仓库（新建的或已有的）适配到 AI 开发工作流。它取代了旧的 ai_project_template 模板仓库。
+
+适配后的仓库可以看到这些结果：
+
+- 规则只有 AGENTS.md 一份，没有任何 CLAUDE.md。
+- 有 `.pre-commit-config.yaml`，钩子已装进 `.git/hooks/`；`.editorconfig`、`.gitattributes`、`.markdownlint.jsonc` 和 `.vscode/` 保证保存时的格式与提交时一致。
+- 有构建、测试或慢检查时，有 `tools/worktree_config.py`，worktree-task 合入时会跑它定义的检查。`.gitignore` 忽略 `/scratch/`。
+- 用户要求提交时，首次适配最多落下三个提交：适配本身、全量格式化、把格式化提交写进 `.git-blame-ignore-revs`。
+
+操作步骤和规则以随 skill 部署的 [SKILL.md](../../skills/ai-project-setup/SKILL.md)、[reference.md](../../skills/ai-project-setup/reference.md)、[packs.md](../../skills/ai-project-setup/packs.md) 为准，只在那里写全。本文写维护时才需要的内容：设计理由、不变式、限制，以及升级资产版本的步骤。
+
+## 入口与关键符号
+
+- `SKILL.md`：资产的命名和应用规则（风格文件、混合文件、条目的定义），以及 Preflight 到 Report 的九个步骤。
+- `reference.md`：AGENTS.md 与 CLAUDE.md、README、`tools/worktree_config.py`、项目 skill 目录，以及旧模板遗留部件的处理方法。
+- `packs.md`：语言包表（适用条件、提交钩子、慢检查、是否在真实仓库验证过）和各包的项目值与注意事项。
+- `assets/base/`：每个仓库都要的资产。`assets/packs/<pack>/`：各语言包的资产片段。
+
+## 流程
+
+```mermaid
+flowchart TD
+    pre["工作区干净"] --> survey["探测语言、各资产目标的状态、要替换的格式化配置、遗留部件、CLAUDE.md、项目 skill、构建与测试命令"]
+    survey --> list["列清单：每项写做什么、为什么、副作用"]
+    list -->|清单为空| done["仓库已是最新"]
+    list --> pick["停下，用户挑选"]
+    pick --> apply["应用：风格文件整份覆盖，混合文件逐条合并，起草 AGENTS.md 与 worktree_config.py"]
+    apply --> install["pre-commit install"]
+    install -->|用户要求提交| commits["提交适配 → pre-commit run --all-files 的改动单独提交 → SHA 记入 .git-blame-ignore-revs"]
+    install --> verify["验证：完成标准、全量 pre-commit 无改动、钩子已装、重新探测无差异"]
+    commits --> verify
+    verify --> report["报告；没有 ARCHITECTURE.md 时建议运行 architecture-doc"]
+```
+
+重跑走同一条流程。目标仓库不留版本标记，每次都拿仓库与当前资产逐项比对。
+
+## 不变式与边界情况
+
+- skill 目录必须有 SKILL.md：部署测试 `test_fresh_deploy_then_idempotent` 对 `skills/` 下每个目录检查三个工具里都部署出了 SKILL.md。
+- 资产路径去掉首段开头的点（`assets/base/gitignore` 对应 `.gitignore`）。`.gitignore`、`.gitattributes`、`.editorconfig`、`.markdownlint.jsonc` 这类文件放在仓库子目录里也会对所在目录生效；保留点号的话，它们会改变本仓库里 `assets/` 下文件的忽略、换行、编辑器和 lint 行为。`unguarded`
+- 每个钩子对应一个编辑器格式化器：同一语言的 pre-commit 片段、`vscode/settings.json`、`vscode/extensions.json`，以及 README 片段里的对齐行，要一起改。`unguarded`
+- 每类文件只交给一个格式化器：prettier 只管 JSON/YAML，Markdown 归 markdownlint，JS/TS/CSS 归 Biome（`biome.jsonc` 关掉了 JSON），clang-format 限定为 `types_or: [c, c++]`，ruff-format 限定为 `types_or: [python, pyi]`。`unguarded`
+- `biome.jsonc` 里 `$schema` 的版本等于 Biome 钩子的 `rev`。`unguarded`
+- 带 `--fix` 的 ruff-check 排在 ruff-format 之前：自动修复后的代码还要再格式化。`unguarded`
+
+## 配置
+
+钩子版本在各 pre-commit 片段的 `rev` 里。不经 `pre-commit autoupdate` 管理的版本有三处：PowerShell 脚本里的 `$Version`、Go 包 README 片段里的 golangci-lint 版本、Biome 的 `$schema`。
+
+升级资产里的版本：
+
+1. 把 base 和各语言包的远程钩子仓库拼成一份临时配置，在临时 git 仓库里跑 `pre-commit autoupdate`；再读每个仓库在新 tag 下的 `.pre-commit-hooks.yaml`，核对钩子 id 和参数是否变了。
+2. 同步改上面那三处版本，以及 packs.md 里的核对日期。
+3. 已验证的包（python、cpp）要在 cpp_project_template 的副本上跑一遍新版本，确认不会重新格式化已有代码；会重新格式化时，在下一次适配的清单里写明这个副作用。
+4. 在已适配的仓库上重跑本 skill，它们就升到新版本。
+
+## 限制
+
+- JS/TS、Rust、Go、Swift、Shell、PowerShell 六个语言包没有在真实仓库上验证过，只保证配置语法正确、版本已查实。2026-12-16 在临时仓库里用样例文件冒烟测试过 JS/TS、Go、Shell 的钩子；Rust、Swift、PowerShell 的钩子没有运行过，因为本机没有 cargo、swift，也没有装 PSScriptAnalyzer。
+- rustfmt、gofmt、swift-format 随各自工具链安装，pre-commit 钉不住它们的版本，团队只能靠工具链约定统一。PSScriptAnalyzer 的版本钉在脚本里，`pre-commit autoupdate` 不会升级它。
+- 仓库钉不住编辑器侧的版本：LLVM/clangd、pip 装的 gersemi 和 ruff、扩展自带的 prettier、markdownlint、PSScriptAnalyzer 都各自升级。版本与钩子不一致时，保存出来的格式可能和提交时不同，以提交时钩子的结果为准。
+- PowerShell 扩展的格式化设置（`powershell.codeFormatting.*`）与 `Invoke-Formatter` 默认的 CodeFormatting 预设是否一致，没有核对过。
+- clang-tidy 的结果依赖标准库实现。2026-12-16 观察到：cpp_project_template 在 Windows 上用 MSVC 的 STL 跑 clang-tidy 21.1.8，`apps/crc16file/main.cpp` 报出 bugprone-exception-escape、misc-include-cleaner、misc-const-correctness 三条；同一份代码在 Linux（libstdc++）上的结果没有在本机验证。
+- 没有 CI 兜底：构建、测试和慢检查只靠 AGENTS.md 的完成标准和 worktree 合入检查在本地跑。
+- markdownlint 只提示、不拦截：规则都设为 warning，pre-commit 默认不显示；用 `pre-commit run markdownlint-cli2 --verbose --files <路径>` 查看。
+- 本 skill 只随个人的全局配置部署，不随目标仓库分发。目标仓库里没有任何地方引用它，团队成员没有这个 skill 也能用仓库里的钩子和文档。
+
+## 决策
+
+本仓库没有 `docs/adr/`，塑造本特性的取舍记在这里：
+
+- **用 skill 取代模板仓库**：模板仓库靠 git `template` remote 合并来同步，派生项目改过的文件每次都要三方合并，而且只适用于从模板创建出来的仓库。skill 对任意仓库按资产逐项比对，重跑就能补齐差异，不需要共享 git 历史。
+- **不迁旧工作流**：旧模板的 `tools/worktree.py`、`task-start`/`task-finish` 和 `.tasks/` 链接由全局 worktree-task skill 取代；在目标仓库里遇到时提议删除。
+- **不建 CLAUDE.md**：Claude Code 只在工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 时才读 AGENTS.md（2026-12-16 查阅 <https://code.claude.com/docs/en/memory>）。不建 CLAUDE.md，三个工具就读同一份规则。代价是谁新建一个 CLAUDE.md，Claude Code 就看不到 AGENTS.md 了，所以目标仓库的 AGENTS.md「约束」里写明了这一点。
+- **钉死钩子版本**：格式化结果同时取决于配置和工具版本，只有钉死版本，多人、多台机器和重跑才得到一样的结果。
+- **markdownlint 全部设为 warning 并带 `--fix`**：能修的自动修掉，修不了的只提示，免得中文文档里的误报拦住提交。
+- **`.ruff.toml` 的 target-version 钉在 py310**：自动修复会按目标版本改写代码；取 Ubuntu 22.04 LTS 自带的 3.10，改出来的代码在旧环境上也能跑。
+- **`.claude/skills` 整个链接到 `.agents/skills`**：Codex 和 Antigravity 读 `.agents/skills/`，Claude Code 只读 `.claude/skills/`。整个目录链接过去，新增 skill 时不用再维护链接；不链接整个 `.claude/`，因为 `claude --worktree` 拒绝在 `.claude` 是符号链接的仓库里建工作树。
+- **项目 skill 目录只在仓库已有项目 skill 时才建**：符号链接在 Windows 上要求开发者模式和 `core.symlinks=true`，没有 skill 的仓库不必承担这个前提（推断）。
+- **会话中不跑格式化，交给提交钩子**：中途格式化会让磁盘内容与 agent 上下文里的文本对不上，后续编辑匹配失败；`ruff-check --fix` 还会删掉刚写、下一步才用到的 import。
+- **慢检查不进提交钩子**：构建、测试和 clang-tidy、clippy、golangci-lint 这类慢 linter 放进完成标准和合入检查。golangci-lint 的官方钩子只检查 `HEAD` 之后的改动，而 `unused` 这类 linter 要看整个模块。
+- **全量格式化单独提交，并记入 `.git-blame-ignore-revs`**：`git blame` 和 GitHub 的 blame 视图会跳过这个提交，不被纯格式改动淹没。
+- **风格文件整份覆盖，混合文件逐条合并**：风格是跨仓库统一的约定，归 skill 所有；混合文件里仓库有自己的条目（构建目录的忽略规则、本地钩子、项目专属的编辑器设置），合并时保留。
+- **语言包与项目已有配置冲突时以 skill 为准**：同一类文件只能有一种格式化结果。
+- **本地钩子用 `language: unsupported`**：pre-commit 4.4 起用它作 `system` 的别名，`system` 将来会被弃用（pre-commit CHANGELOG 4.4.0）。
+- **Rust 钩子用 `cargo fmt --all`**：`cargo fmt` 从 `Cargo.toml` 读 edition，直接调用 rustfmt 时默认按 2015 edition 解析（rustfmt README）。

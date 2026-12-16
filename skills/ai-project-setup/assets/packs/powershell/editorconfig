@@ -1,0 +1,3 @@
+# Invoke-Formatter 默认按 4 个空格缩进
+[*.{ps1,psm1,psd1}]
+indent_size = 4
