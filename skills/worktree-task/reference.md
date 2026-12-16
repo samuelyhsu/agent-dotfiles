@@ -58,12 +58,8 @@ def select_project_checks(here, paths):
 ## Limits
 
 - The repo needs a local `main` branch: slots branch from it and merge into it.
-- On Windows, the `.tasks` link needs Developer Mode (permission to create symlinks).
-- When the repo does not ignore `.tasks`, the engine appends `/.tasks` to `.git/info/exclude`: local to this clone, shared by all its worktrees.
 - Slot paths are longer than the main checkout's by `.worktrees/<N>`: keep the main checkout's path short for toolchains with path-length limits.
-- Task records stay on this machine: a hand-over to another machine copies `task.md` and `evidence/` by hand.
+- Task records stay on this machine: a hand-over to another machine copies `scratch/tasks/<name>/` by hand.
 - New slots initialize submodules; `take` and `merge` keep them in step.
 - `take`, `add` and `merge` write outside the working directory (the slots directory beside the repo, the git directory), so a sandboxed client may need approval to run them (inferred, not tested).
-- A session started in a slot sees `.tasks` resolve to the main checkout, outside its workspace, and the client may refuse writes there. Allow only `<main checkout>/.tasks`, never the whole main checkout:
-  - Claude Code (observed 2026-12-15, 2.1.346, headless): started in a slot in `acceptEdits` mode, writing `.tasks/<name>/` through the link was refused; `--add-dir <main checkout>/.tasks` at startup allowed it. Entering a slot with `EnterWorktree` `path` from the main checkout asks for confirmation; whether `.tasks` then still needs allowing is untested. A session already inside a worktree can switch only to worktrees under `.claude/worktrees/`, so moving to another slot takes a new session started there.
-  - Codex and Antigravity (per their docs read 2026-12-15, untested): Codex adds the directory to `sandbox_workspace_write.writable_roots`, or to `workspace_roots` in a permissions profile; Antigravity adds `write_file(<main checkout>/.tasks)` to its allow rules.
+- Claude Code (observed 2026-12-15, 2.1.346, headless): entering a slot with `EnterWorktree` `path` from the main checkout asks for confirmation. A session already inside a worktree can switch only to worktrees under `.claude/worktrees/`, so moving to another slot takes a new session started there.

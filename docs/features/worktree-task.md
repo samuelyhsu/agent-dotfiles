@@ -8,26 +8,26 @@ code:
 
 ## 用途
 
-给所有仓库提供同一套并行任务流程：要并行、跨会话或在 agent 之间交接的任务，放在仓库旁常驻的 worktree 槽位里做，经受控检查合入 `main`。它作为全局 skill `worktree-task` 由 `sync.py` 部署到三个工具，被操作的仓库里不需要任何文件。
+给所有仓库提供同一套任务流程：开发任务默认放在仓库旁常驻的 worktree 槽位里做，经受控检查合入 `main`；只有小修改或用户要求时才在主检出直接改 `main`。它作为全局 skill `worktree-task` 由 `sync.py` 部署到三个工具，被操作的仓库只需在 `.gitignore` 里忽略 `/scratch/`。
 
 可观测结果：
 
-- 主检出旁出现 `<主检出目录名>.worktrees/`，内含编号槽位 `1/`、`2/`……，每个槽位里有指向主检出 `.tasks/` 的符号链接。
+- 主检出旁出现 `<主检出目录名>.worktrees/`，内含编号槽位 `1/`、`2/`……
 - `git log --first-parent main` 上每个任务一个合并提交 `merge(<scope>): ...`，带 `Merge-Check:` trailer，发生过冲突时带 `Conflicts:`。
-- 主检出的 `.tasks/<任务名>/` 存放任务记录；仓库自己没忽略 `.tasks` 时，引擎往 `.git/info/exclude` 追加 `/.tasks`。
+- 任务所在工作树（通常是槽位）的 `scratch/tasks/<任务名>/` 存放任务记录和其他过程文件，由 agent 手动删除。
 
 操作步骤、合入流程、暂停条件、配置项和限制写在随 skill 部署的 [SKILL.md](../../skills/worktree-task/SKILL.md) 与 [reference.md](../../skills/worktree-task/reference.md) 里，本文不重复，只写维护引擎时要守住的东西。
 
 ## 入口与关键符号
 
-- `skills/worktree-task/scripts/worktree.py`：CLI 子命令 `status`、`add`、`take`、`merge`（`--continue`、`--abort`）。先找这些符号：`load_repo`、`load_project_checks`、`Check`、`Die`、`Paused`、`is_idle`、`ignore_tasks`、`acquire_lock`、`merge_lock_stale`、`process_alive`、`select_checks`、`check_environment`、`merge_finish`、`changelog_misplaced`。
+- `skills/worktree-task/scripts/worktree.py`：CLI 子命令 `status`、`add`、`take`、`merge`（`--continue`、`--abort`）。先找这些符号：`load_repo`、`load_project_checks`、`Check`、`Die`、`Paused`、`is_idle`、`scratch_ignored`、`acquire_lock`、`merge_lock_stale`、`process_alive`、`select_checks`、`check_environment`、`merge_finish`、`changelog_misplaced`。
 - `skills/worktree-task/assets/TASK.md`：任务记录模板。
 
 ## 流程
 
 ```mermaid
 flowchart TD
-    take["take 任务名：取空闲槽位，不够且未到上限时 add；从 main 拉同名分支"] --> work["在槽位里开发并提交到任务分支"]
+    take["take 任务名：取空闲槽位，不够且未到上限时 add；从 main 拉同名分支，确认 scratch/ 被忽略"] --> work["在槽位里开发并提交到任务分支"]
     work --> merge["用户说合入：merge -m 'merge(scope): ...'"]
     merge --> pre["校验标题与 scope、主检出干净、各检查的 check_env"]
     pre --> start["取合入锁，建合入状态目录，槽位切到 main，git merge --no-ff --no-commit"]
@@ -48,7 +48,8 @@ flowchart TD
 
 - 仓库按当前目录定位，不按脚本位置：引擎部署在工具目录里，不在任何仓库里。`test_runs_from_a_subdirectory_of_the_main_checkout`
 - 仓库没有本地 `main` 分支时，任何命令都在动手前拒绝。`test_refuses_a_repo_without_main`
-- `.tasks` 必须被忽略，否则槽位里的链接是未跟踪文件，槽位永远不空闲；仓库已忽略时不写 `info/exclude`。`test_slot_links_tasks_to_the_main_checkout`、`test_tasks_already_ignored_by_the_repo_are_left_alone`
+- `take` 在槽位切到 `main` 之后确认 `scratch/` 被忽略，否则撤掉新分支并拒绝：未忽略时任务记录是未跟踪文件，槽位不再空闲，合入也会停在未跟踪文件上；主检出里未提交的 `.gitignore` 管不到槽位。`test_take_needs_scratch_ignored_on_main`、`test_task_records_leave_a_slot_idle`
+- 引擎从不读写 `scratch/`，合入成功后任务记录仍在槽位里。`test_merge_keeps_the_task_record`
 - `main` 只在最后一步快进；提交合并或合入检查失败时 `main` 不动，槽位回到任务分支，合入锁释放。`test_failed_check_leaves_main_unchanged`
 - 提交合并之前停下而不回退：冲突未解、有未暂存或未跟踪文件、或 `check_env` 不满足时，已解决的冲突留在槽位里等 `--continue`。`test_continue_refuses_unresolved_files`、`test_continue_pauses_on_untracked_files`、`test_continue_checks_the_environment_before_committing`
 - 环境检查早失败：合并开始前先跑选中检查的 `check_env`，失败时不拿锁、不切离分支。`test_project_check_env_fails_before_taking_lock`
@@ -71,8 +72,10 @@ flowchart TD
 - **引擎随 skill 部署**：`sync.py` 把 skill 目录原样复制到三个工具，每份自带引擎和任务模板，互不依赖，任何仓库不拷脚本就能用。代价是这套流程只随个人全局配置存在，不随仓库分发给别人。
 - **开始与收尾合成一个 skill**：两者共用引擎和任务记录规则，分开只会多一条常驻的 description。
 - **仓库只能定制合入检查**：引擎不知道各语言怎么构建和测试，`select_project_checks` 是唯一扩展点；槽位上限、标题与 scope 规则、CHANGELOG 位置对所有仓库一样，免得每个仓库各写一套。文件仍叫 `tools/worktree_config.py`，与 ai_project_template 派生项目已有的文件同名；那里的其他配置项引擎不再读取，也不报错。
-- **`.tasks` 经 `info/exclude` 忽略**：不要求被操作的仓库改 `.gitignore`；模式不带结尾斜杠，才能同时匹配槽位里的符号链接。
+- **开发任务默认进槽位**：并行、跨会话和交接不必在开工时另做判断；小修改不值得一次 take 和 merge，留在主检出。
+- **任务记录放各工作树自己的 `scratch/tasks/<任务名>/`**：`scratch/` 是全局规则给所有过程文件定的位置，记录就在会话的工作区里，不需要符号链接（Windows 要开发者模式）也不需要沙箱额外授权写主检出。按任务名分目录，槽位复用时上个任务没删的记录不会混进来；删除留给 agent，因为只有它知道内容是否已回写。
+- **`/scratch/` 由仓库的 `.gitignore` 忽略**：引擎只检查、不代写 `info/exclude`，忽略规则随仓库走，对团队可见，每个 clone 都一样。
 - **槽位在仓库旁、常驻并按编号复用**：放在主检出之外，会话不会同时加载两份 `AGENTS.md`，主检出的 `git clean -x` 也删不到槽位；各语言的构建和依赖缓存可以跨任务复用。
 - **合入用 `--no-ff`，`main` 只快进**：保留分支上的真实提交，便于审查和整组回退；先在槽位里验证合并结果再推进 `main`，主检出不会停在半合并状态。
 - **发版只在 `main` 上做，任务记录不提交**：并行分支不会撞版本号，仓库历史里也不堆进度噪声。
-- **引擎只用 Python 标准库**：跨平台一致；Windows 上 Git Bash 的 `ln -s` 默认复制目录而不是建链接，符号链接要由 Python 创建。
+- **引擎只用 Python 标准库**：各平台行为一致，部署后不需要装依赖。

@@ -425,34 +425,13 @@ def cmd_status(repo):
             print(f"not a slot: {path}")
 
 
-def ignore_tasks(repo):
-    """让 git 忽略 .tasks：槽位里的链接若算未跟踪文件，槽位就永远不空闲。
+def scratch_ignored(path):
+    """任务记录写在工作树的 scratch/tasks/<分支名>/：没被忽略时它们是未跟踪文件，
+    槽位不再空闲，合入也会停在未跟踪文件上。
 
-    仓库自己没忽略时写进公共目录的 info/exclude：只在本机生效、所有工作树共用、不改仓库文件。
-    模式不带结尾斜杠，才能同时匹配主检出里的目录和槽位里的符号链接。
+    查询路径带结尾斜杠，目录还不存在时也能匹配 /scratch/ 这种只匹配目录的模式。
     """
-    if git_ok(repo.main, "check-ignore", "--quiet", "--no-index", ".tasks"):
-        return
-    exclude = repo.common / "info" / "exclude"
-    exclude.parent.mkdir(exist_ok=True)
-    old = exclude.read_bytes() if exclude.is_file() else b""
-    sep = b"\n" if old and not old.endswith(b"\n") else b""
-    with exclude.open("ab") as f:
-        f.write(sep + b"# worktree-task records\n/.tasks\n")
-
-
-def link_tasks(repo, slot):
-    """槽位里的 .tasks 链到主检出的 .tasks/：任务记录只有一份，不随槽位复用或回收。"""
-    ignore_tasks(repo)
-    (repo.main / ".tasks").mkdir(exist_ok=True)
-    target = os.path.join("..", "..", repo.main.name, ".tasks")
-    try:
-        os.symlink(target, slot / ".tasks", target_is_directory=True)
-    except OSError as e:
-        raise Die(
-            f"cannot create the .tasks symlink in {slot}: {e}"
-            " (on Windows, turn on Developer Mode)"
-        ) from e
+    return git_ok(path, "check-ignore", "--quiet", "--no-index", "scratch/")
 
 
 def add_slot(repo, name=None, force=False):
@@ -473,12 +452,6 @@ def add_slot(repo, name=None, force=False):
         raise Die(f"{path} already exists")
     repo.slots_dir.mkdir(parents=True, exist_ok=True)
     git(repo.here, "worktree", "add", "--quiet", "--detach", str(path), "main")
-    try:
-        link_tasks(repo, path)
-    except Die:
-        # 没有链接的槽位看上去也空闲，会被 take 复用
-        git_ok(repo.here, "worktree", "remove", "--force", str(path))
-        raise
     if not sync_submodules(path):
         raise Die(
             f"slot {path} was added but its submodules failed to update;"
@@ -497,7 +470,7 @@ def cmd_add(repo, name, force):
 
 
 def check_branch_name(repo, branch):
-    # 分支名同时是任务目录名 .tasks/<分支名>
+    # 分支名同时是任务记录的目录名
     if "/" in branch:
         raise Die(f"branch name may not contain '/': {branch}")
     if not git_ok(repo.here, "check-ref-format", "--branch", branch):
@@ -520,7 +493,17 @@ def cmd_take(repo, branch):
                     " and take again"
                 )
             slot = add_slot(repo)
+        previous = rev(slot, "HEAD")
         git(slot, "switch", "--quiet", "-c", branch, "main")
+        # 切到 main 之后才查：这时槽位里的 .gitignore 才是 main 上提交的那份
+        if not scratch_ignored(slot):
+            git_ok(slot, "switch", "--quiet", "--detach", previous)
+            git_ok(slot, "branch", "--quiet", "-D", branch)
+            raise Die(
+                "scratch/ is not ignored on main, so task records there would be"
+                " untracked files: ask the user, then add /scratch/ to .gitignore,"
+                " commit it on main and take again"
+            )
     finally:
         release_lock(repo.take_lock)
     # 复用的槽位还停在上次的合并提交，子模块要跟上 main

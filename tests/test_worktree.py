@@ -143,8 +143,12 @@ class Sandbox(unittest.TestCase):
         self.slots = self.root / "repo.worktrees"
         self.main.mkdir()
         self.git(self.main, "init", "--quiet")
-        # 不写 .gitignore：引擎要能在没为它做任何准备的仓库里工作
-        self.commit(self.main, "chore: initial", {"a.txt": "one\ntwo\nthree\n"})
+        # .gitignore 只写 take 要求的那一行：引擎不能依赖仓库为它做的其他准备
+        self.commit(
+            self.main,
+            "chore: initial",
+            {"a.txt": "one\ntwo\nthree\n", ".gitignore": "/scratch/\n"},
+        )
 
     # ---- 辅助 ----
 
@@ -231,26 +235,24 @@ class TakeAndAddTest(Sandbox):
         self.assertEqual(self.branch_of(slot), "feat-a")
         self.assertEqual(self.head(slot), self.head(self.main, "main"))
 
-    def test_slot_links_tasks_to_the_main_checkout(self):
+    def test_task_records_leave_a_slot_idle(self):
         slot = self.add()
 
-        self.assertTrue((slot / ".tasks").is_symlink())
-        (slot / ".tasks" / "t1").mkdir()
-        self.assertTrue((self.main / ".tasks" / "t1").is_dir())
+        self.write(slot / "scratch" / "tasks" / "t1" / "task.md", "x\n")
+
         self.assertIn(" idle ", self.status_line("1"))
-        self.assertEqual(self.git(self.main, "status", "--porcelain"), "")
-        exclude = self.main / ".git" / "info" / "exclude"
-        self.assertIn("/.tasks\n", exclude.read_text("utf-8"))
 
-    def test_tasks_already_ignored_by_the_repo_are_left_alone(self):
-        self.commit(self.main, "chore: ignore tasks", {".gitignore": "/.tasks\n"})
-        exclude = self.main / ".git" / "info" / "exclude"
-        before = exclude.read_bytes() if exclude.is_file() else None
+    def test_take_needs_scratch_ignored_on_main(self):
+        self.git(self.main, "rm", "--quiet", ".gitignore")
+        self.git(self.main, "commit", "--quiet", "-m", "chore: drop gitignore")
+        # 槽位从 main 检出，主检出里没提交的 .gitignore 管不到它
+        self.write(self.main / ".gitignore", "/scratch/\n")
 
-        self.add()
-        self.add()
+        result = self.wt("take", "feat-a")
 
-        self.assertEqual(exclude.read_bytes() if exclude.is_file() else None, before)
+        self.assert_exit(result, 1, "/scratch/")
+        self.assertEqual(self.git(self.main, "branch", "--list", "feat-a"), "")
+        self.assertIn(" idle ", self.status_line("1"))
 
     def test_runs_from_a_subdirectory_of_the_main_checkout(self):
         sub = self.main / "deep" / "er"
@@ -375,6 +377,15 @@ class MergeTest(Sandbox):
         self.assertIn(" idle ", self.status_line("1"))
         self.assertFalse(self.merge_lock().exists())
         self.assertFalse(self.state_dir(slot).exists())
+
+    def test_merge_keeps_the_task_record(self):
+        slot = self.start_task()
+        record = slot / "scratch" / "tasks" / "feat-a" / "task.md"
+        self.write(record, "x\n")
+
+        self.assert_ok(self.wt("merge", "-m", "merge(a): add b", cwd=slot))
+
+        self.assertTrue(record.is_file())
 
     def test_merge_checks_the_title_and_scope(self):
         slot = self.start_task()
