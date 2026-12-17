@@ -75,7 +75,8 @@ def ensure_governor_task(ctx: Context, script: Path, restart: bool) -> str:
     args = [pwsh, "-NoProfile", "-NonInteractive", "-File", str(ctx.repo / GOVERNOR_TASK_SCRIPT), "-ScriptPath", str(script)]
     if restart:
         args.append("-Restart")
-    result = subprocess.run(args, capture_output=True, text=True)
+    # 输出按本机代码页解码；本地化的错误信息里有解不了的字节时替换掉，免得收尾阶段抛异常
+    result = subprocess.run(args, capture_output=True, text=True, errors="replace")
     output = (result.stdout + result.stderr).strip()
     if result.returncode != 0:
         return f"warning: registering scheduled task agent-governor failed:\n{output}"
