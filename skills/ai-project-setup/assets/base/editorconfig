@@ -8,3 +8,7 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
+
+# 与 .gitattributes 一致：cmd.exe 解析 LF 结尾的批处理文件时会跳错标签
+[*.{bat,cmd,BAT,CMD}]
+end_of_line = crlf

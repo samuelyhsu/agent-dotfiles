@@ -51,6 +51,7 @@ flowchart TD
 - 每类文件只交给一个格式化器：prettier 只管 JSON/YAML，Markdown 归 markdownlint，JS/TS/CSS 归 Biome（`biome.jsonc` 关掉了 JSON），clang-format 限定为 `types_or: [c, c++]`，ruff-format 限定为 `types_or: [python, pyi]`。`unguarded`
 - `biome.jsonc` 里 `$schema` 的版本等于 Biome 钩子的 `rev`。`unguarded`
 - 带 `--fix` 的 ruff-check 排在 ruff-format 之前：自动修复后的代码还要再格式化。`unguarded`
+- 批处理文件（`.bat`、`.cmd`，扩展名不分大小写：Windows 上 git 按 `core.ignorecase` 匹配属性）是 CRLF：`gitattributes` 设 `eol=crlf`，`editorconfig` 设 `end_of_line = crlf`，`mixed-line-ending --fix=lf` 排除它们；少一处，保存或提交时就会被改回 LF。`unguarded`
 
 ## 配置
 

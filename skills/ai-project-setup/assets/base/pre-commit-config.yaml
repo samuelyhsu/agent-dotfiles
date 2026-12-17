@@ -12,6 +12,8 @@ repos:
       - id: end-of-file-fixer
       - id: mixed-line-ending
         args: [--fix=lf]
+        # 批处理文件按 .gitattributes 在工作区里是 CRLF；core.ignorecase 时 git 也匹配大写扩展名
+        exclude: (?i)\.(bat|cmd)$
       - id: check-merge-conflict
       # Windows 与 macOS 的文件系统不区分大小写，只差大小写的两个文件在那里会互相覆盖
       - id: check-case-conflict
