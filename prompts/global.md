@@ -32,6 +32,15 @@
 - Optimize for time to result (build plus run): run code and tests in the repo's release configuration by default; switch to debug only for a debugger or sanitizers, for checks the release build compiles out, or when release hides the problem. Keep one configuration per task, since switching rebuilds from scratch. The repo's completion criteria still decide the final verification.
 - While iterating, run only the narrowest test or input that shows the result; run the full suite at completion. Build incrementally and in parallel; clean only a broken build.
 
+## Workflow
+
+- **Small change**: one commit, finished in this session, nothing to hand over, and external behaviour, interfaces, data formats, dependencies and architecture invariants stay as they are. Restoring documented behaviour counts as small; changing it does not, even in one line. Make a small change directly; run every other change through the worktree-task skill, where I confirm the goal, acceptance criteria and scope before you write code.
+- **Key decisions are mine**, in any change: stop and give me the options with your recommendation before settling
+  - interfaces and data formats: APIs, CLI arguments, protocols, file formats, database schemas;
+  - dependencies and technology: adding, replacing or major-upgrading a library, framework, service or build tool;
+  - module structure: adding, splitting or merging modules, changing a dependency's direction, breaking a documented invariant;
+  - feature trade-offs: dropping or degrading a feature, loosening an acceptance criterion, leaving a known defect, trading one metric for another.
+
 ## Process files
 
 - In a git repo, put process files (notes, logs, temporary scripts and their output) in `scratch/` at the root of the current worktree, not in a system temp directory or the tool's own scratchpad. If the repo's `.gitignore` does not ignore `/scratch/`, add it there first.
@@ -52,9 +61,11 @@ Name the reader and loading mechanism before writing any doc, and put each fact 
 - **Workspace `AGENTS.md` (outside repo)**: personal layout, cross-repo scope, local paths, pointers.
 - **Repo `AGENTS.md`**: team-shared workflow, change locations, completion criteria, non-obvious gotchas, pointers.
 - **Repo `README`**: human-facing overview, build, usage, config, release policy.
-- **Repo `ARCHITECTURE.md`, `docs/features/<feature>.md`, `docs/adr/`**: per the architecture-doc and feature-doc skills.
-- **Repo `GLOSSARY.md`**: project-specific domain terms, each defined in one or two sentences with the synonyms to avoid; no implementation details or general programming concepts. Create it when the first term is settled, load it through a pointer in the repo `AGENTS.md`, and maintain it per the domain-modeling skill.
-- **To-dos**: work planned but not yet done. Those that belong to a feature doc go in its "To-do" section after "Limits" (what will not be done stays in "Limits"); the rest go in `docs/TODO.md`, grouped by module. One line each: what and why, optionally with an issue link; order is priority. Record out-of-scope findings during a task as to-dos instead of doing them on the side; delete finished ones in the same change. Code `TODO` comments only note local issues at the definition.
+- **Repo `ARCHITECTURE.md`, `docs/features/<feature>.md`**: how the system works now, per the architecture-doc and feature-doc skills. `docs/features/README.md` lists the key features, including those still without a doc.
+- **Repo `docs/adr/`**: decisions that are hard to reverse, surprising without context and the result of a real trade-off, all three, per the domain-modeling skill; `docs/adr/README.md` is their index. The reasons for smaller choices go in the feature doc's "Decisions" section.
+- **Repo `docs/guides/`**: how to operate and maintain the project (build system, testing, release, tooling) beyond what the README holds. Create it with its first guide.
+- **Repo `GLOSSARY.md`**: project-specific domain terms, each defined in one or two sentences with the synonyms to avoid; no implementation details or general programming concepts. Load it through a pointer in the repo `AGENTS.md`, and maintain it per the domain-modeling skill.
+- **Repo `docs/todo/`**: everything planned but not yet built, so that the other docs describe only what exists. `docs/todo/README.md` is the overview: one line each, what and why, in priority order. An item that needs more (a plan, research, questions for me) gets its own `docs/todo/<name>.md`, linked from its line. Record out-of-scope findings during a task here instead of doing them on the side. The change that finishes an item moves its behaviour to the feature doc and its qualifying decisions to ADRs, then deletes the item and its doc. Code `TODO` comments only note local issues at the definition.
 - **Skills**: repeatable multi-step procedures.
 - **Rules**: Keep always-loaded files minimal (use one-line pointers for niche details). Submodule knowledge lives in the submodule; team knowledge never lives only in personal files. Document current state (reasons, conventions, gotchas—not history or lookup-able output); date only external observations. Update or delete stale docs in the same change that alters behavior, and report any doc-code contradictions. Use auto memory only as a last resort; ask when placement is ambiguous.
 
