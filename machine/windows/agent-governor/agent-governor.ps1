@@ -296,6 +296,10 @@ function Invoke-Cycle {
         $aliveKeys = [Collections.Generic.HashSet[string]]::new()
         foreach ($id in $alive) { [void]$aliveKeys.Add((Get-ProcKey $id)) }
         $seen.IntersectWith($aliveKeys)
+        # 写确认文件那一刻 perfrun 可能刚退出、已删过登记和确认文件：没有登记的确认文件清掉
+        Get-ChildItem -LiteralPath $perfDir -Filter '*.ack' -File |
+            Where-Object { -not (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($_.FullName, '.json'))) } |
+            Remove-Item -ErrorAction SilentlyContinue
         Get-ChildItem -LiteralPath $logDir -Filter 'governor-*.log' -File |
             Where-Object LastWriteTime -lt (Get-Date).AddDays(-$KeepDays) |
             Remove-Item -ErrorAction SilentlyContinue

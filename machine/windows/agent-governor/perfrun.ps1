@@ -68,6 +68,8 @@ try {
     }
 
     $me = Get-Process -Id $PID
+    # PID 会被复用：同 PID 的上一个 perfrun 留下的确认文件不能当成这次隔离已生效
+    Remove-Item -LiteralPath $ack -ErrorAction SilentlyContinue
     # 先登记再提权：看门狗先读优先级后读登记，这个顺序保证它不会把刚提权的 perfrun 降回去。
     [ordered]@{
         pid     = $PID
