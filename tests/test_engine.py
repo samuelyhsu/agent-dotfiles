@@ -321,6 +321,19 @@ class KeysTest(unittest.TestCase):
                 KeysItem("codex", target, {("a",): 1}).plan(None)
 
 
+class FileItemTest(unittest.TestCase):
+    def test_missing_final_newline_shows_in_the_diff(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        target = tmp / "a.md"
+        target.write_bytes(b"x")
+        plan = FileItem("claude", target, b"x\n").plan(None)
+        self.assertEqual(plan.action, "update")
+        self.assertIn("-\\ No newline at end of file", plan.diff)
+        target.unlink()
+        self.assertIn("(new file, 1 lines)", FileItem("claude", target, b"x").plan(None).diff)
+
+
 class TreeItemTest(unittest.TestCase):
     def test_failed_copy_leaves_target_intact(self):
         tmp = Path(tempfile.mkdtemp())

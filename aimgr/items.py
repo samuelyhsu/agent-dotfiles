@@ -48,19 +48,25 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+_NO_EOL = "\\ No newline at end of file\n"
+
+
 def _lines(data: bytes | None) -> list[str]:
     if data is None:
         return []
     lines = data.decode("utf-8", "replace").splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
+        # 和 git diff 一样标出缺少的末尾换行：只差这一处时 diff 才不是空的
         lines[-1] += "\n"
+        lines.append(_NO_EOL)
     return lines
 
 
 def _text_diff(old: bytes | None, new: bytes | None, label: str) -> str:
     # 新文件只报行数：内容就是仓库里的源文件，整份打出来会淹没真正要看的改动。
     if old is None and new is not None:
-        return f"+++ {label} (new file, {len(_lines(new))} lines)\n"
+        count = len([line for line in _lines(new) if line != _NO_EOL])
+        return f"+++ {label} (new file, {count} lines)\n"
     return "".join(difflib.unified_diff(_lines(old), _lines(new), f"{label} (target)", f"{label} (repo)"))
 
 
