@@ -54,6 +54,7 @@ flowchart TD
 - `local/machine.md` 超过 15 行时同步报错，一个文件都不写。`test_machine_notes_reach_every_prompt_and_are_capped`
 - 提示词、钩子和 Codex 可写目录指向同一个复盘目录，同步时建好它。`test_every_session_can_reach_the_retro_folder`
 - 同一个问题在不同工具、会话和 worktree 槽位里归成一条；子 agent 算进父会话，发给模型的请求副本不重复计数，跑过扫描的会话和临时目录里的会话不参与统计。`test_one_problem_is_merged_across_tools_sessions_and_slots`
+- 分叉出来的会话带着原会话的记录，同一次调用只算一次；项目按会话开始时的目录算，之后进了子目录不另算，`.claude/worktrees/` 下的工作树算主检出的项目。`test_forks_subdirectories_and_temp_aliases_do_not_inflate_the_ranking`
 - 命令成功时，像文档、源码或搜索结果的行不算报错。`test_printed_files_are_not_errors_but_failures_are`
 - 提醒每天最多一次；由脚本启动、没有用户在场的会话不提醒，也不占用当天那一次。`test_reminds_once_a_day_and_never_without_a_user`
 - `vsrun` 原样传递参数和退出码。`test_arguments_and_exit_code_pass_through`

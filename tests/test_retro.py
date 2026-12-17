@@ -48,6 +48,8 @@ class LogsTest(unittest.TestCase):
         self.write("codex/sessions/2026/12/a.jsonl", [
             {"timestamp": "2026-12-03T12:00:00Z", "type": "session_meta", "payload": {"id": "c1", "cwd": "D:\\dev\\y"}},
             {"timestamp": "2026-12-03T12:00:00Z", "type": "response_item",
+             "payload": {"type": "function_call_output", "id": "o", "name": "ide_context", "output": "# Open tabs"}},
+            {"timestamp": "2026-12-03T12:00:00Z", "type": "response_item",
              "payload": {"type": "custom_tool_call", "call_id": "k", "name": "exec", "input": "jq"}},
             {"timestamp": "2026-12-03T12:00:00Z", "type": "response_item",
              "payload": {"type": "custom_tool_call_output", "call_id": "k",
@@ -59,6 +61,19 @@ class LogsTest(unittest.TestCase):
         out = self.run_cli("scan")
         self.assertIn("3 sessions since", out)
         self.assertIn("s=3 p=2 n=4 last=2026-12-03 [claude/Bash,codex/exec] <path>: line N: jq: command not found", out)
+
+    def test_forks_subdirectories_and_temp_aliases_do_not_inflate_the_ranking(self):
+        glob = "(eval):1: no matches found: "
+        start = claude_pair(1, "2026-12-01", "/dev/x", "ls *.a", glob + "*.a", False)
+        self.write("claude/projects/p/s1.jsonl",
+                   start + claude_pair(2, "2026-12-01", "/dev/x/sub/dir", "grep --include=*.b", glob + "--include=*.b", False))
+        # 分叉出来的会话开头是原会话的记录，工具调用的 id 不变
+        self.write("claude/projects/p/s2.jsonl", start)
+        self.write("claude/projects/p/s3.jsonl",
+                   claude_pair(3, "2026-12-02", "/dev/x/.claude/worktrees/fix", "ls a/*.c", glob + "a/*.c", False))
+        real_temp = os.path.realpath(tempfile.gettempdir())
+        self.write("claude/projects/p/s4.jsonl", claude_pair(4, "2026-12-03", real_temp + "/t", "ls *.d", glob + "*.d", False))
+        self.assertIn("s=2 p=1 n=3 last=2026-12-02 [claude/Bash] (eval):N: no matches found:\n", self.run_cli("scan"))
 
     def test_count_splits_at_the_date(self):
         for n, day in enumerate(("2026-12-01", "2026-12-02", "2026-12-10", "2026-12-11")):

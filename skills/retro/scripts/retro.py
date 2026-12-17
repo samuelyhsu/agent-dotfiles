@@ -29,6 +29,7 @@ class Call(NamedTuple):
     """会话里的一次工具调用，两种工具的记录都归一成它。"""
 
     source: str
+    id: str
     session: str
     project: str
     day: date
@@ -46,13 +47,17 @@ def codex_root() -> Path:
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
 
 
+# macOS 的临时目录在 /var 下，/var 又链接到 /private/var，会话记录里两种写法都有
+_TEMP_ROOTS = tuple(p.replace("\\", "/").rstrip("/").lower() + "/"
+                    for p in (tempfile.gettempdir(), os.path.realpath(tempfile.gettempdir())))
+
+
 def project_of(cwd: str) -> str:
-    """worktree 槽位 <主检出>.worktrees/<N> 算作主检出那个项目；临时目录里的试验会话返回空串，不参与统计。"""
+    """<主检出>.worktrees/<N> 和 <主检出>/.claude/worktrees/<名字> 算作主检出那个项目；临时目录里的试验会话返回空串，不参与统计。"""
     path = cwd.replace("\\", "/").rstrip("/")
-    temp = tempfile.gettempdir().replace("\\", "/").rstrip("/").lower()
-    if path.lower().startswith(temp + "/"):
+    if path.lower().startswith(_TEMP_ROOTS):
         return ""
-    return re.sub(r"\.worktrees/.*$", "", path).lower()
+    return re.sub(r"(?:\.worktrees|/\.claude/worktrees)/.*$", "", path).lower()
 
 
 def _day(stamp: str) -> date:
@@ -81,11 +86,15 @@ def _text(content: Any) -> str:
 def claude_calls(path: Path) -> Iterator[Call]:
     # 子 agent 的记录在 <会话>/subagents/ 下，算进它所属的会话
     session = path.relative_to(claude_root()).parts[1].removesuffix(".jsonl")
+    # 按会话开始时的目录算：之后 cd 进子目录不是换了项目
+    project: str | None = None
     pending: dict[str, tuple[str, str]] = {}
     for record in _records(path, b'"tool_use"', b'"tool_result"'):
         # api-request-blob 记录是发给模型的请求副本，里面的工具调用会重复计数
         if record.get("type") not in ("user", "assistant"):
             continue
+        if project is None and record.get("cwd"):
+            project = project_of(record["cwd"])
         message = record.get("message")
         content = message.get("content") if isinstance(message, dict) else None
         for block in content if isinstance(content, list) else []:
@@ -96,8 +105,8 @@ def claude_calls(path: Path) -> Iterator[Call]:
                 command = args.get("command") or args.get("file_path") or args.get("pattern") or ""
                 pending[block["id"]] = (block["name"], str(command))
             elif block.get("type") == "tool_result":
-                tool, command = pending.pop(block.get("tool_use_id"), ("?", ""))
-                yield Call("claude", session, project_of(record.get("cwd", "")), _day(record["timestamp"]), tool, command,
+                tool, command = pending.pop(block["tool_use_id"], ("?", ""))
+                yield Call("claude", block["tool_use_id"], session, project or "", _day(record["timestamp"]), tool, command,
                            _text(block.get("content")), bool(block.get("is_error")))
 
 
@@ -118,17 +127,19 @@ def codex_calls(path: Path) -> Iterator[Call]:
         elif kind in ("function_call", "custom_tool_call"):
             pending[payload["call_id"]] = (payload["name"], str(payload.get("arguments") or payload.get("input") or ""))
         elif kind in ("function_call_output", "custom_tool_call_output"):
-            tool, command = pending.pop(payload.get("call_id"), (str(payload.get("name") or "?"), ""))
+            # IDE 自动附上的上下文也记成调用输出，没有对应的调用，只有自己的 id
+            call_id = payload.get("call_id") or payload["id"]
+            tool, command = pending.pop(call_id, (str(payload.get("name") or "?"), ""))
             output = _text(payload.get("output"))
             # 新格式把命令输出包在 JSON 字符串里，换行是转义过的
             output = output.replace("\\r\\n", "\n").replace("\\n", "\n")
             failed = any(code != "0" for code in _CODEX_EXIT.findall(output))
-            yield Call("codex", session, project, _day(record["timestamp"]), tool, command, output, failed)
+            yield Call("codex", call_id, session, project, _day(record["timestamp"]), tool, command, output, failed)
 
 
 # 管道和 "; true" 会吞掉退出码，所以退出码为 0 的输出也找，但只认这些几乎不会出现在正常输出里的整句
 _KNOWN = re.compile(
-    r"command not found|is not recognized as|is not installed|No module named|cannot open shared object"
+    r"command not found|no matches found: |is not recognized as|is not installed|No module named|cannot open shared object"
     r"|Permission denied|Access is denied|Unicode(?:En|De)codeError|cannot execute|EPERM|EACCES",
     re.I,
 )
@@ -156,6 +167,8 @@ def error_key(output: str, failed: bool) -> str | None:
         if line is None:
             return None  # 只有退出码非零（如 grep 没找到），说明不了问题
     line = re.sub(r"</?tool_use_error>", "", line)
+    # zsh 拒绝执行没匹配到文件的通配符，每次的通配符都不同
+    line = re.sub(r"(no matches found:) .*", r"\1", line)
     line = re.sub(r"\\{2,}", r"\\", line)
     line = re.sub(r"'[^']*[\\/][^']*'", "'<path>'", line)
     line = re.sub(r"(?:[A-Za-z]:|~|/)?(?:[\\/]+[^\\/\s'\":]+){2,}", "<path>", line)
@@ -165,28 +178,34 @@ def error_key(output: str, failed: bool) -> str | None:
 
 @dataclass
 class Group:
-    count: int = 0
-    sessions: set[str] = field(default_factory=set)
-    projects: set[str] = field(default_factory=set)
-    tools: set[str] = field(default_factory=set)
-    last: date = date.min
-    example: str = ""
+    """同一个问题的各次调用，按调用 id 存：分叉出来的会话带着原会话的记录，id 不变，只算一次。"""
+
+    calls: dict[str, Call] = field(default_factory=dict)
 
     def add(self, call: Call) -> None:
-        self.count += 1
-        self.sessions.add(f"{call.source}:{call.session}")
-        self.projects.add(call.project)
-        self.tools.add(f"{call.source}/{call.tool}")
-        if call.day >= self.last:
-            self.last, self.example = call.day, " ".join(call.command.split())[:160]
+        # 输出可能很长，之后用不到，不在进程间传
+        self.calls[f"{call.source}:{call.id}"] = call._replace(command=" ".join(call.command.split())[:160], output="")
 
     def merge(self, other: Group) -> None:
-        self.count += other.count
-        self.sessions |= other.sessions
-        self.projects |= other.projects
-        self.tools |= other.tools
-        if other.last >= self.last:
-            self.last, self.example = other.last, other.example
+        for key, call in other.calls.items():
+            # 副本都归同一个会话，结果才不随文件的先后变化
+            self.calls[key] = min(self.calls.get(key, call), call, key=lambda c: c.session)
+
+    @property
+    def sessions(self) -> set[str]:
+        return {f"{c.source}:{c.session}" for c in self.calls.values()}
+
+    @property
+    def projects(self) -> set[str]:
+        return {c.project for c in self.calls.values()}
+
+    @property
+    def tools(self) -> set[str]:
+        return {f"{c.source}/{c.tool}" for c in self.calls.values()}
+
+    @property
+    def latest(self) -> Call:
+        return max(self.calls.values(), key=lambda c: c.day)
 
 
 @dataclass
@@ -249,10 +268,10 @@ def scan(since: date, top: int, min_sessions: int) -> int:
     sessions, groups = collect(since, None)
     print(f"{sum(day >= since for day in sessions.values())} sessions since {since} (retro sessions and temp directories left out)")
     print("s = sessions, p = projects, n = occurrences; a high n can still be harmless noise: check cause and cost first\n")
-    ranked = sorted(groups.items(), key=lambda kv: (-len(kv[1].sessions), -kv[1].count))
+    ranked = sorted(groups.items(), key=lambda kv: (-len(kv[1].sessions), -len(kv[1].calls)))
     for key, g in [kv for kv in ranked if len(kv[1].sessions) >= min_sessions][:top]:
         tools = ",".join(sorted(g.tools))
-        print(f"s={len(g.sessions)} p={len(g.projects)} n={g.count} last={g.last} [{tools}] {key}\n    e.g. {g.example}")
+        print(f"s={len(g.sessions)} p={len(g.projects)} n={len(g.calls)} last={g.latest.day} [{tools}] {key}\n    e.g. {g.latest.command}")
     return 0
 
 
@@ -261,8 +280,8 @@ def count(pattern: str, since: date) -> int:
     for name in ("before", "since"):
         total = sum((day >= since) == (name == "since") for day in sessions.values())
         g = groups.get(name, Group())
-        last = f", last {g.last}: {g.example}" if g.count else ""
-        print(f"{name} {since}: {len(g.sessions)} of {total} sessions, {len(g.projects)} projects, {g.count} calls{last}")
+        last = f", last {g.latest.day}: {g.latest.command}" if g.calls else ""
+        print(f"{name} {since}: {len(g.sessions)} of {total} sessions, {len(g.projects)} projects, {len(g.calls)} calls{last}")
     return 0
 
 
