@@ -6,7 +6,7 @@
 
 - Python 3.10+（不用另装依赖：读 TOML 的 tomli 2.5.0、写 TOML 的 tomlkit 0.15.1 已放在 `vendor/` 里）。
 - Windows 上还需要 PowerShell 7（`pwsh`），agent-governor 依赖它。
-- 要部署的工具已经安装，并至少启动过一次。工具目录（`~/.claude`、`~/.codex`、`~/.gemini`）不存在时会跳过该工具，避免在工具初始化之前写入不完整的配置。
+- 要部署的工具已经安装，并至少启动过一次。工具目录（`~/.claude`、`~/.codex`、`~/.gemini`）不存在时会跳过该工具，避免在工具初始化之前写入不完整的配置；以前给它部署过的内容（包括 `~/.agents/skills/`）原样保留。
 
 ## 使用
 

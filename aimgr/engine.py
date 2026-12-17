@@ -53,12 +53,13 @@ def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = pri
         plans.append((item, item.plan(decode_baseline(item.kind, entry["baseline"]) if entry else None)))
     wanted_keys = {state_key(item) for item in items}
     for key, entry in state.items():
-        if key not in wanted_keys:
+        # 被跳过的工具不等于从仓库删除：它的部署项（含工具目录之外的 ~/.agents/skills）和基线都原样留着。
+        if key not in wanted_keys and entry["tool"] not in skipped:
             item = removal_item(entry)
             plans.append((item, item.plan(decode_baseline(item.kind, entry["baseline"]))))
 
-    for note in skipped:
-        out(f"skip    {note}")
+    for tool, note in skipped.items():
+        out(f"skip    {tool}: {note}")
     changes = [(item, plan) for item, plan in plans if plan.action != "ok"]
     for item, plan in changes:
         out(f"{plan.action:<7} {item.tool:<12} {_display(ctx, item.target)}{'  [modified outside repo]' if plan.drift else ''}")

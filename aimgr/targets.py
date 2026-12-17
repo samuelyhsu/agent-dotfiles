@@ -75,18 +75,18 @@ def _skills(ctx: Context, tool: str, target_dir: Path) -> list[Item]:
     return [TreeItem(tool, target_dir / s.name, s) for s in sources]
 
 
-def desired_items(ctx: Context, variables: dict[str, str]) -> tuple[list[Item], list[str]]:
-    """返回期望的部署项，以及因工具目录不存在而跳过的说明。
+def desired_items(ctx: Context, variables: dict[str, str]) -> tuple[list[Item], dict[str, str]]:
+    """返回期望的部署项，以及因工具目录不存在而跳过的工具 -> 说明。
 
     工具目录不存在就整体跳过：在工具首次启动前写入只含部分键的配置，可能让它误以为已初始化。
     """
     items: list[Item] = []
-    skipped: list[str] = []
+    skipped: dict[str, str] = {}
 
     def installed(tool: str, home: Path) -> bool:
         if home.is_dir():
             return True
-        skipped.append(f"{tool}: {home.as_posix()} not found; install and start the tool once, then rerun")
+        skipped[tool] = f"{home.as_posix()} not found; install and start the tool once, then rerun"
         return False
 
     if installed("claude", ctx.claude_dir):

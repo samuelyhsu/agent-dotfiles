@@ -132,6 +132,20 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.sync(), 0)
         self.assertEqual(self.out, ["everything up to date"])
 
+    def test_skipped_tool_keeps_its_deployed_items(self):
+        self.sync()
+        codex, parked = self.home / ".codex", self.tmp / "codex-parked"
+        # 工具目录暂时不在（或这个 shell 的 CODEX_HOME 指向别处）：~/.agents/skills 在工具目录之外，不能被当成已删除
+        codex.rename(parked)
+        self.assertEqual(self.sync(), 0)
+        self.assertTrue(any(line.startswith("skip    codex:") for line in self.out))
+        self.assertFalse(any(line.startswith("delete") for line in self.out))
+        for name in SKILLS:
+            self.assertTrue((self.home / ".agents" / "skills" / name / "SKILL.md").is_file(), name)
+        parked.rename(codex)
+        self.assertEqual(self.sync(), 0)
+        self.assertEqual(self.out, ["everything up to date"])
+
     def test_windows_adds_machine_section_governor_and_hook(self):
         local = self.tmp / "local"
         local.mkdir()
