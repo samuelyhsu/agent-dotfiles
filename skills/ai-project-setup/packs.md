@@ -1,6 +1,6 @@
 # Language packs
 
-A pack applies when the repo tracks files of its language. Its fast tools run as pre-commit hooks on every commit; its slow check joins the AGENTS.md completion criteria and the merge checks in `tools/worktree_config.py`, next to the repo's own build and test commands. Its assets live in `assets/packs/<pack>/`; a target file assembles them in this table's order.
+A pack applies when the repo tracks files of its language. The skill's own `tools/worktree_config.py` does not count: otherwise a repo without Python would select the python pack on the run after its adaptation. Its fast tools run as pre-commit hooks on every commit; its slow check joins the AGENTS.md completion criteria and the merge checks in `tools/worktree_config.py`, next to the repo's own build and test commands. Its assets live in `assets/packs/<pack>/`; a target file assembles them in this table's order.
 
 | Pack | Applies when the repo tracks | Hooks (fast) | Slow check | Verified on a real repo |
 | --- | --- | --- | --- | --- |

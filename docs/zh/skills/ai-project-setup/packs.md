@@ -2,7 +2,7 @@
 
 # 语言包
 
-仓库跟踪了某种语言的文件时，对应的语言包就适用。它的快速工具作为 pre-commit 钩子在每次提交时运行；它的慢检查加入 AGENTS.md 的完成标准和 `tools/worktree_config.py` 的合入检查，与仓库自己的构建和测试命令并列。资产在 `assets/packs/<pack>/`；目标文件按本表的顺序拼接它们。
+仓库跟踪了某种语言的文件时，对应的语言包就适用。skill 自己的 `tools/worktree_config.py` 不算：否则没有 Python 的仓库适配之后，下一次运行就会选中 python 包。它的快速工具作为 pre-commit 钩子在每次提交时运行；它的慢检查加入 AGENTS.md 的完成标准和 `tools/worktree_config.py` 的合入检查，与仓库自己的构建和测试命令并列。资产在 `assets/packs/<pack>/`；目标文件按本表的顺序拼接它们。
 
 | 语言包 | 仓库跟踪了这些文件时适用 | 钩子（快） | 慢检查 | 在真实仓库上验证过 |
 | --- | --- | --- | --- | --- |

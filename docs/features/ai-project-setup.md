@@ -93,5 +93,6 @@ flowchart TD
 - **风格文件整份覆盖，混合文件逐条合并**：风格是跨仓库统一的约定，归 skill 所有；混合文件里仓库有自己的条目（构建目录的忽略规则、本地钩子、项目专属的编辑器设置），合并时保留。
 - **语言包与项目已有配置冲突时以 skill 为准**：同一类文件只能有一种格式化结果。例外是 `exclude`：仓库排除的第三方或生成代码不该被格式化器改写，所以保留。
 - **`.pre-commit-config.yaml` 按钩子合并，不按 `repo` 块整块替换**：仓库常在同一个钩子仓库里多启用几个钩子，整块替换会把它们删掉。
+- **skill 自己加的 `tools/worktree_config.py` 不触发 python 包**：否则没有 Python 的仓库第二次适配时多出一个语言包，首次与重跑的结果不一致。
 - **本地钩子用 `language: unsupported`**：pre-commit 4.4 起用它作 `system` 的别名，`system` 将来会被弃用（pre-commit CHANGELOG 4.4.0）。
 - **Rust 钩子用 `cargo fmt --all`**：`cargo fmt` 从 `Cargo.toml` 读 edition，直接调用 rustfmt 时默认按 2015 edition 解析（rustfmt README）。
