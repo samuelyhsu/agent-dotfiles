@@ -54,6 +54,7 @@ flowchart TD
 - 每类文件只交给一个格式化器：prettier 只管 JSON/YAML，Markdown 归 markdownlint，JS/TS/CSS 归 Biome（`biome.jsonc` 关掉了 JSON），clang-format 限定为 `types_or: [c, c++]`，ruff-format 限定为 `types_or: [python, pyi]`。`unguarded`
 - `biome.jsonc` 里 `$schema` 的版本等于 Biome 钩子的 `rev`。`test_biome_schema_moves_with_the_hook`
 - 带 `--fix` 的 ruff-check 排在 ruff-format 之前：自动修复后的代码还要再格式化。`test_ruff_fixes_before_it_formats`
+- base 的 pre-commit-hooks 在 worktree-task 的合入检查里也要真的检查：`check-merge-conflict` 带 `--assume-in-merge`，`check-added-large-files` 带 `--enforce-all`（原因见「决策」）。`test_hooks_still_check_after_the_merge_commit`
 - 批处理文件（`.bat`、`.cmd`，扩展名不分大小写：Windows 上 git 按 `core.ignorecase` 匹配属性）是 CRLF：`gitattributes` 设 `eol=crlf`，`editorconfig` 设 `end_of_line = crlf`，`mixed-line-ending --fix=lf` 排除它们；少一处，保存或提交时就会被改回 LF。`test_batch_files_stay_crlf`
 
 ## 配置
@@ -104,6 +105,7 @@ flowchart TD
 - **全量格式化单独提交，并记入 `.git-blame-ignore-revs`**：`git blame` 和 GitHub 的 blame 视图会跳过这个提交，不被纯格式改动淹没。
 - **风格文件整份覆盖，混合文件逐条合并**：风格是跨仓库统一的约定，归 skill 所有；混合文件里仓库有自己的条目（构建目录的忽略规则、本地钩子、项目专属的编辑器设置），合并时保留。
 - **语言包与项目已有配置冲突时以 skill 为准**：同一类文件只能有一种格式化结果。例外是 `exclude`：仓库排除的第三方或生成代码不该被格式化器改写，所以保留。
+- **pre-commit-hooks 的两项检查带参数**：worktree-task 提交合并时跳过钩子，之后才对合并范围跑 `pre-commit run --from-ref`；这时 git 已不在合并中、暂存区也是空的，不带 `--assume-in-merge` 的 `check-merge-conflict` 和不带 `--enforce-all` 的 `check-added-large-files` 什么都不查（pre-commit-hooks v6.0.0 源码）。代价是每次提交也查冲突标记：单独一行恰好 7 个 `=` 的 setext 标题会被误报。
 - **`.pre-commit-config.yaml` 按钩子合并，不按 `repo` 块整块替换**：仓库常在同一个钩子仓库里多启用几个钩子，整块替换会把它们删掉。
 - **skill 自己加的 `tools/worktree_config.py` 不触发 python 包**：否则没有 Python 的仓库第二次适配时多出一个语言包，首次与重跑的结果不一致。
 - **本地钩子用 `language: unsupported`**：pre-commit 4.4 起用它作 `system` 的别名，`system` 将来会被弃用（pre-commit CHANGELOG 4.4.0）。

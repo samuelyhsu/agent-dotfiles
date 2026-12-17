@@ -133,6 +133,11 @@ class ProjectSetupAssetsTest(unittest.TestCase):
         self.assertLess(config.index("- id: ruff-check"), config.index("- id: ruff-format"))
         self.assertIn("--fix", hook_block(config, "ruff-check"))
 
+    def test_hooks_still_check_after_the_merge_commit(self):
+        config = (SETUP_ASSETS / "base" / "pre-commit-config.yaml").read_text("utf-8")
+        self.assertIn("--assume-in-merge", hook_block(config, "check-merge-conflict"))
+        self.assertIn("--enforce-all", hook_block(config, "check-added-large-files"))
+
     def test_batch_files_stay_crlf(self):
         base = SETUP_ASSETS / "base"
         attributes = (base / "gitattributes").read_text("utf-8")
