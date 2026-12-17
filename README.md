@@ -38,6 +38,10 @@ python sync.py --force     # 覆盖在仓库外被改过的目标
 
 每次同步还会检查本机是否具备 [aimgr/prereqs.py](aimgr/prereqs.py) 列出的条件（如 `pdftoppm`），缺了只打印安装命令，不代为安装。
 
+## 复盘
+
+同一个问题不该付第二次代价：agent 把别的会话还会遇到的问题记进 `local/retro/inbox.md`；距上次复盘超过 14 天或候选满 10 条时，Claude Code 在当天第一个新会话里提醒一句。你说「复盘」，`retro` skill 就汇总候选、会话记录和各工具的记忆，提出根治办法或规则，由你挑选后才生效。设计见 [docs/features/retro.md](docs/features/retro.md)。
+
 ## 差异怎么写
 
 **提示词**：`prompts/global.md` 只有一份，差异用独占一行的条件块包住，例如：
@@ -68,6 +72,8 @@ python sync.py --force     # 覆盖在仓库外被改过的目标
 
 - `machine.toml`：首次在 Windows 上同步时自动探测并写入，之后一直沿用，可以手动修改。目前只有 perfrun 绑定的核：在性能最高的一类核里留出最后 2 个物理核给前台，但至少绑定一半。
 - `state.json`：上次部署时记录的基线。
+- `machine.md`：只属于本机的知识，可选，最多 15 行；同步时拼在三个工具的全局提示词末尾。
+- `retro/`：候选清单 `inbox.md`、复盘记录 `log.md`，以及记录当天是否提醒过的 `reminded`。
 
 ## 不归本仓库管
 

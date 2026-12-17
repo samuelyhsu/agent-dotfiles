@@ -279,6 +279,35 @@ class EngineTest(unittest.TestCase):
         command = settings["hooks"]["Notification"][0]["hooks"][0]["command"]
         self.assertTrue(command.endswith(f'-File "{(self.home / ".claude").as_posix()}/hooks/notify.ps1"'))
 
+    def test_machine_notes_reach_every_prompt_and_are_capped(self):
+        notes = self.tmp / "local" / "machine.md"
+        self.sync()
+        prompts = [self.home / p for p in (".claude/CLAUDE.md", ".codex/AGENTS.md", ".gemini/GEMINI.md")]
+        self.assertNotIn("## This machine", prompts[0].read_text("utf-8"))
+        notes.write_text("- a\n\n" * 15, encoding="utf-8")
+        self.assertEqual(self.sync(), 0)
+        before = [p.read_text("utf-8") for p in prompts]
+        for text in before:
+            self.assertTrue(text.endswith("- a\n"))
+            self.assertIn("## This machine", text)
+        notes.write_text("- a\n" * 16, encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "16 lines, at most 15"):
+            self.sync()
+        self.assertEqual([p.read_text("utf-8") for p in prompts], before)
+
+    def test_every_session_can_reach_the_retro_folder(self):
+        self.sync()
+        folder = self.tmp / "local" / "retro"
+        self.assertTrue(folder.is_dir())
+        codex = tomli.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
+        self.assertEqual(codex["sandbox_workspace_write"]["writable_roots"], [folder.as_posix()])
+        settings = json.loads((self.home / ".claude" / "settings.json").read_text("utf-8"))
+        hook = settings["hooks"]["SessionStart"][0]["hooks"][0]
+        self.assertTrue(Path(hook["args"][0]).is_file())
+        self.assertEqual(hook["args"][1:], ["due", folder.as_posix()])
+        for prompt in (".claude/CLAUDE.md", ".codex/AGENTS.md", ".gemini/GEMINI.md"):
+            self.assertIn(f"{folder.as_posix()}/inbox.md", (self.home / prompt).read_text("utf-8"))
+
 
 class KeysTest(unittest.TestCase):
     def test_empty_table_declares_no_keys(self):

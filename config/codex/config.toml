@@ -4,3 +4,6 @@ memories = true
 [marketplaces.mattpocock]
 source_type = "git"
 source = "https://github.com/mattpocock/skills.git"
+
+[sandbox_workspace_write]
+writable_roots = ["{{retro_dir}}"]

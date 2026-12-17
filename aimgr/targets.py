@@ -19,10 +19,14 @@ from .template import render, substitute
 PROMPT = "prompts/global.md"
 GOVERNOR_DIR = "agent-governor"
 TOOLS_DIR = "agent-tools"
+# 每个会话都加载本机知识，越长越稀释其他规则；到上限时先根治或合并旧条目
+MACHINE_NOTES_MAX_LINES = 15
 
 
 def variables(ctx: Context, machine: dict[str, str]) -> dict[str, str]:
     values = {"home": ctx.home.as_posix(), "repo": ctx.repo.as_posix(), "claude_dir": ctx.claude_dir.as_posix()}
+    values["retro_dir"] = ctx.retro_dir.as_posix()
+    values["python"] = "python" if ctx.os == "windows" else "python3"
     if ctx.os == "windows":
         values["perfrun"] = (ctx.localappdata / GOVERNOR_DIR / "perfrun.ps1").as_posix()
         values["vsrun"] = (ctx.localappdata / TOOLS_DIR / "vsrun.py").as_posix()
@@ -36,7 +40,20 @@ def _prompt(ctx: Context, tool: str, variables: dict[str, str]) -> bytes:
         f"> Generated from {ctx.repo.as_posix()}/{PROMPT} by sync.py; "
         "edit that source and rerun sync.py instead of editing this file.\n\n"
     )
-    return (header + body).encode("utf-8")
+    return (header + body + _machine_notes(ctx)).encode("utf-8")
+
+
+def _machine_notes(ctx: Context) -> str:
+    path = ctx.local_dir / "machine.md"
+    if not path.is_file():
+        return ""
+    lines = [line for line in path.read_text("utf-8").splitlines() if line.strip()]
+    if len(lines) > MACHINE_NOTES_MAX_LINES:
+        raise SystemExit(
+            f"{path}: {len(lines)} lines, at most {MACHINE_NOTES_MAX_LINES}; fix or merge old entries first, "
+            "or move details to another file and point to it"
+        )
+    return "\n".join(["", "## This machine", "", f"From `{path.as_posix()}`; only a retro changes it.", "", *lines, ""]) if lines else ""
 
 
 def _parse(path: Path) -> dict[str, Any]:

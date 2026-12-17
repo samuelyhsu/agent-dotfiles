@@ -166,6 +166,7 @@ def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = pri
         # 中途失败时，已处理的项也要更新基线，否则下次会被误判为漂移；没处理到的项保留旧基线。
         _save_state(ctx, new_state | {k: v for k, v in state.items() if k not in processed}, state)
 
+    ctx.retro_dir.mkdir(parents=True, exist_ok=True)
     out(f"{len(changes)} change(s) applied" if changes else "everything up to date")
     if ctx.os == "windows" and ctx.system:
         _windows_finish(ctx, restart_governor=governor_script(ctx) in written, out=out)

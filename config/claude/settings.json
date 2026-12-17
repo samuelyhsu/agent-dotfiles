@@ -5,5 +5,24 @@
   },
   "enabledPlugins": {
     "mattpocock-skills@claude-plugins-official": true
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}}",
+            "args": [
+              "{{claude_dir}}/skills/retro/scripts/retro.py",
+              "due",
+              "{{retro_dir}}"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }
