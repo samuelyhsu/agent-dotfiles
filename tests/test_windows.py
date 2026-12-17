@@ -1,6 +1,10 @@
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
 
-from aimgr.windows import CpuSet, choose_perf_cores, format_ranges
+from aimgr.context import Context
+from aimgr.windows import CpuSet, check_vscode_title, choose_perf_cores, format_ranges
 
 
 def hybrid(p_cores: int, e_cores: int) -> list[CpuSet]:
@@ -32,6 +36,24 @@ class PerfCoresTest(unittest.TestCase):
 
     def test_format_ranges(self):
         self.assertEqual(format_ranges([0, 1, 2, 4, 6, 7]), "0-2,4,6-7")
+
+
+class VscodeTitleTest(unittest.TestCase):
+    def test_commented_out_setting_does_not_count(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        ctx = Context(repo=tmp, home=tmp, os="windows", env={"APPDATA": str(tmp)}, local_dir=tmp)
+        settings = tmp / "Code" / "User" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        for text, ok in (
+            ('{\n  // "window.title": "${rootName}",\n  "a": 1\n}\n', False),
+            ('{\n  /* "window.title": "${rootName}" */\n  "a": 1\n}\n', False),
+            ('{"files.exclude": {"**/*.pyc": true}, "u": "https://x",\n "window.title": "${rootName}", "g": "*/"}', True),
+            ('{\n  "window.title": "${rootName}"\n}\n', True),
+            ('{"window.title": "${rootName}"}', True),
+        ):
+            settings.write_text(text, encoding="utf-8")
+            self.assertEqual(check_vscode_title(ctx) is None, ok, text)
 
 
 if __name__ == "__main__":

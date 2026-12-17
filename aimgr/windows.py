@@ -85,10 +85,32 @@ def ensure_governor_task(ctx: Context, script: Path, restart: bool) -> str:
 _TITLE_SETTING = re.compile(r'"window\.title"\s*:\s*"\$\{rootName\}"')
 
 
+def _strip_jsonc_comments(text: str) -> str:
+    """去掉字符串之外的 // 和 /* */ 注释：字符串里也会出现这两种记号（URL、"**/*.pyc" 这类 glob）。"""
+    out, i = [], 0
+    while i < len(text):
+        if text[i] == '"':
+            j = i + 1
+            while j < len(text) and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            out.append(text[i : j + 1])
+            i = j + 1
+        elif text.startswith("//", i):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = len(text) if end < 0 else end + 2
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def check_vscode_title(ctx: Context) -> str | None:
     """notify.ps1 靠窗口标题等于工作区目录名来定位会话窗口。VS Code 设置是 JSONC，只做文本匹配、不写入。"""
     settings = ctx.appdata / "Code" / "User" / "settings.json"
     text = settings.read_text("utf-8", errors="replace") if settings.is_file() else ""
-    if _TITLE_SETTING.search(text):
+    if _TITLE_SETTING.search(_strip_jsonc_comments(text)):
         return None
     return f'warning: Claude notify hook needs "window.title": "${{rootName}}" in {settings.as_posix()}'
