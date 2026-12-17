@@ -15,7 +15,7 @@ A sync lands as one merge commit whose second parent is `template/main`: the pic
    Done when every hunk of the diff (with a base) or every template file outside the example code (without) is an item or marked as already matching.
 3. **Stop**: present the list. The user picks the items and settles each conflict with the project's conventions.
 4. **Merge**: `git merge --no-commit -s ours template/main`, adding `--allow-unrelated-histories` when there is no base. This records the link without touching files; apply the picked items on top:
-   - A file the project left unchanged since the base (`git diff --quiet <base> HEAD -- <path>`): `git checkout template/main -- <path>`, or `git rm <path>` when the template deleted it.
+   - A file the project left unchanged since the base (`git diff --quiet <base> HEAD -- <path>`) whose hunks were all picked: `git checkout template/main -- <path>`, or `git rm <path>` when the template deleted it. With only some hunks picked, apply just those.
    - A file the project changed: 3-way merge with `git merge-file`, using the base and template versions from `git show`; with no base, edit by hand.
    - vcpkg: check out the template's submodule commit in `vcpkg/` and set `builtin-baseline` to it.
    - Update the project's docs and app CHANGELOGs as its AGENTS.md requires.

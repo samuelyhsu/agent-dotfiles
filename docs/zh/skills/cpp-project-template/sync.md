@@ -17,7 +17,7 @@
    完成标准：diff 的每个 hunk（有基准时）或模板中示例代码以外的每个文件（没有基准时）都已成为一项，或标记为已经一致。
 3. **停下**：呈上清单。用户挑选条目，并逐个裁决与项目约定的冲突。
 4. **合并**：`git merge --no-commit -s ours template/main`，没有基准时加 `--allow-unrelated-histories`。这只记录关联、不动文件；再在其上应用选中的条目：
-   - 项目自基准以来没改过的文件（`git diff --quiet <base> HEAD -- <path>`）：`git checkout template/main -- <path>`；模板删除了它时用 `git rm <path>`。
+   - 项目自基准以来没改过、且所有 hunk 都被选中的文件（`git diff --quiet <base> HEAD -- <path>`）：`git checkout template/main -- <path>`；模板删除了它时用 `git rm <path>`。只选了部分 hunk 时，只应用这些 hunk。
    - 项目改过的文件：用 `git merge-file` 做三方合并，基准版本和模板版本用 `git show` 取出；没有基准时手工编辑。
    - vcpkg：在 `vcpkg/` 里检出模板的子模块提交，并把 `builtin-baseline` 设为它。
    - 按项目 AGENTS.md 的要求更新项目文档和各 app 的 CHANGELOG。
