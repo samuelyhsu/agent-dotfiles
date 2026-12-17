@@ -22,4 +22,4 @@
    - vcpkg：在 `vcpkg/` 里检出模板的子模块提交，并把 `builtin-baseline` 设为它。
    - 按项目 AGENTS.md 的要求更新项目文档和各 app 的 CHANGELOG。
 5. **完成标准**：项目的完成标准通过（看它的 AGENTS.md；没有时用模板的），且 `git status` 只显示选中的条目。
-6. **停下**并报告采纳和拒绝的条目。建议提交信息 `chore: sync with cpp_project_template <short sha>`，正文列出这两份清单。只有用户说了才提交；在那之前，`git merge --abort` 可以撤销整个同步。之后提议用 ai-project-setup skill 处理代码质量和 agent 工作流。
+6. **停下**并报告采纳和拒绝的条目。建议提交信息 `chore: sync with cpp_project_template <short sha>`，正文列出这两份清单。只有用户说了才提交；在那之前，`git merge --abort` 撤销已跟踪文件的改动，`git submodule update --init --recursive` 把 `vcpkg/` 恢复原样，同步新建的未跟踪文件（看 `git status`）要手工删除。之后提议用 ai-project-setup skill 处理代码质量和 agent 工作流。
