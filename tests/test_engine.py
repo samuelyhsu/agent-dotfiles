@@ -345,6 +345,47 @@ class TreeItemTest(unittest.TestCase):
         self.assertEqual((target / "SKILL.md").read_text("utf-8"), "new\n")
         self.assertEqual(sorted(p.name for p in target.parent.iterdir()), ["x"])
 
+    def test_failed_swap_puts_the_old_directory_back(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        source, target = tmp / "src", tmp / "skills" / "x"
+        for root, text in ((source, "new\n"), (target, "old\n")):
+            root.mkdir(parents=True)
+            (root / "SKILL.md").write_text(text, encoding="utf-8")
+        real_rename = Path.rename
+
+        def refuse_install(self, dst):
+            if self.name.endswith(".tmp"):
+                raise PermissionError("in use")
+            return real_rename(self, dst)
+
+        plan = TreeItem("claude", target, source).plan(None)
+        with mock.patch.object(Path, "rename", refuse_install):
+            with self.assertRaises(PermissionError):
+                plan.apply()
+        self.assertEqual((target / "SKILL.md").read_text("utf-8"), "old\n")
+        self.assertEqual(sorted(p.name for p in target.parent.iterdir()), ["x"])
+
+    def test_leftover_old_copy_is_reported(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        source, target = tmp / "src", tmp / "skills" / "x"
+        for root, text in ((source, "new\n"), (target, "old\n")):
+            root.mkdir(parents=True)
+            (root / "SKILL.md").write_text(text, encoding="utf-8")
+        real_rmtree = shutil.rmtree
+
+        def locked(path, *args, **kwargs):
+            if str(path).endswith(".old"):
+                raise PermissionError(f"in use: {path}")
+            return real_rmtree(path, *args, **kwargs)
+
+        plan = TreeItem("claude", target, source).plan(None)
+        with mock.patch("aimgr.items.shutil.rmtree", locked):
+            with self.assertRaisesRegex(PermissionError, r"\.x\..*\.old"):
+                plan.apply()
+        self.assertEqual((target / "SKILL.md").read_text("utf-8"), "new\n")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -153,21 +153,34 @@ class TreeItem:
         return Plan(action, drift, diff, wanted, self._apply)
 
     def _apply(self) -> None:
-        # 先复制到旁边的临时目录再换进去：复制中途失败时目标保持原样，不会留下半个 skill。
-        staging = None
+        # 先复制到旁边的临时目录，再把旧目录整体改名挪开、新目录改名换入：复制失败时目标不动；
+        # 改名要么成功要么不动（Windows 上目录里有文件被占用时改名失败），不会像边删边失败那样留下半个 skill。
+        parent, name = self.target.parent, self.target.name
+        staging = backup = None
         if self.source is not None:
-            self.target.parent.mkdir(parents=True, exist_ok=True)
-            staging = Path(tempfile.mkdtemp(dir=self.target.parent, prefix=f".{self.target.name}.", suffix=".tmp"))
+            parent.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(dir=parent, prefix=f".{name}.", suffix=".tmp"))
         try:
             if staging is not None:
                 shutil.copytree(self.source, staging, ignore=shutil.ignore_patterns(*_IGNORED_NAMES), dirs_exist_ok=True)
             if self.target.exists():
-                _rmtree(self.target)
+                # 挪进一个新建的空目录里：改名的目标名不会已存在
+                backup = Path(tempfile.mkdtemp(dir=parent, prefix=f".{name}.", suffix=".old"))
+                self.target.rename(backup / name)
             if staging is not None:
-                staging.rename(self.target)
+                try:
+                    staging.rename(self.target)
+                except BaseException:
+                    if backup is not None:
+                        (backup / name).rename(self.target)
+                    raise
         finally:
             if staging is not None and staging.exists():
                 _rmtree(staging)
+            # 旧目录换回也失败时，它只剩 backup 里这一份，不能删（换回的异常里有它的路径）。
+            # 删 backup 失败时异常照常抛出，报告里有残留的路径
+            if backup is not None and (self.source is None or self.target.exists()):
+                _rmtree(backup)
 
 
 def flatten(data: dict[str, Any], prefix: KeyPath = ()) -> dict[KeyPath, Any]:
