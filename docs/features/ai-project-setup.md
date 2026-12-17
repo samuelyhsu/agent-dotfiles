@@ -61,7 +61,7 @@ flowchart TD
 
 1. 把 base 和各语言包的远程钩子仓库拼成一份临时配置，在临时 git 仓库里跑 `pre-commit autoupdate`；再读每个仓库在新 tag 下的 `.pre-commit-hooks.yaml`，核对钩子 id 和参数是否变了。
 2. 同步改上面那三处版本，以及 packs.md 里的核对日期。
-3. 已验证的包（python、cpp）要在 cpp_project_template 的副本上跑一遍新版本，确认不会重新格式化已有代码；会重新格式化时，在下一次适配的清单里写明这个副作用。
+3. 已验证的包（python、cpp）要在 project_template_cpp 的副本上跑一遍新版本，确认不会重新格式化已有代码；会重新格式化时，在下一次适配的清单里写明这个副作用。
 4. 在已适配的仓库上重跑本 skill，它们就升到新版本。
 
 ## 限制
@@ -70,7 +70,7 @@ flowchart TD
 - rustfmt、gofmt、swift-format 随各自工具链安装，pre-commit 钉不住它们的版本，团队只能靠工具链约定统一。PSScriptAnalyzer 的版本钉在脚本里，`pre-commit autoupdate` 不会升级它。
 - 仓库钉不住编辑器侧的版本：LLVM/clangd、pip 装的 gersemi 和 ruff、扩展自带的 prettier、markdownlint、PSScriptAnalyzer 都各自升级。版本与钩子不一致时，保存出来的格式可能和提交时不同，以提交时钩子的结果为准。
 - PowerShell 扩展的格式化设置（`powershell.codeFormatting.*`）与 `Invoke-Formatter` 默认的 CodeFormatting 预设是否一致，没有核对过。
-- clang-tidy 的结果依赖标准库实现。2026-12-16 观察到：cpp_project_template 在 Windows 上用 MSVC 的 STL 跑 clang-tidy 21.1.8，`apps/crc16file/main.cpp` 报出 bugprone-exception-escape、misc-include-cleaner、misc-const-correctness 三条；同一份代码在 Linux（libstdc++）上的结果没有在本机验证。
+- clang-tidy 的结果依赖标准库实现。2026-12-16 观察到：project_template_cpp 在 Windows 上用 MSVC 的 STL 跑 clang-tidy 21.1.8，`apps/crc16file/main.cpp` 报出 bugprone-exception-escape、misc-include-cleaner、misc-const-correctness 三条；同一份代码在 Linux（libstdc++）上的结果没有在本机验证。
 - 没有 CI 兜底：构建、测试和慢检查只靠 AGENTS.md 的完成标准和 worktree 合入检查在本地跑。
 - markdownlint 只提示、不拦截：规则都设为 warning，pre-commit 默认不显示；用 `pre-commit run markdownlint-cli2 --verbose --files <路径>` 查看。
 - 本 skill 只随个人的全局配置部署，不随目标仓库分发。目标仓库里没有任何地方引用它，团队成员没有这个 skill 也能用仓库里的钩子和文档。
