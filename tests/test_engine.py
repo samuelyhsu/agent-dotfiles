@@ -3,6 +3,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from aimgr.context import Context
 from aimgr.engine import run
@@ -163,6 +164,31 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(command.endswith(f"{(self.home / '.claude').as_posix()}/hooks/notify.ps1"))
         codex_config = tomli.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
         self.assertEqual(codex_config["windows"]["sandbox"], "unelevated")
+
+
+class TreeItemTest(unittest.TestCase):
+    def test_failed_copy_leaves_target_intact(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        source, target = tmp / "src", tmp / "skills" / "x"
+        for root, text in ((source, "new\n"), (target, "old\n")):
+            root.mkdir(parents=True)
+            (root / "SKILL.md").write_text(text, encoding="utf-8")
+
+        def copy_then_fail(src, dst, **kwargs):
+            shutil.copy2(Path(src) / "SKILL.md", Path(dst) / "SKILL.md")
+            raise OSError("disk full")
+
+        plan = TreeItem("claude", target, source).plan(None)
+        with mock.patch("aimgr.items.shutil.copytree", copy_then_fail):
+            with self.assertRaises(OSError):
+                plan.apply()
+        self.assertEqual((target / "SKILL.md").read_text("utf-8"), "old\n")
+        self.assertEqual(sorted(p.name for p in target.parent.iterdir()), ["x"])
+
+        plan.apply()
+        self.assertEqual((target / "SKILL.md").read_text("utf-8"), "new\n")
+        self.assertEqual(sorted(p.name for p in target.parent.iterdir()), ["x"])
 
 
 if __name__ == "__main__":

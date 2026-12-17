@@ -150,10 +150,21 @@ class TreeItem:
         return Plan(action, drift, diff, wanted, self._apply)
 
     def _apply(self) -> None:
-        if self.target.exists():
-            _rmtree(self.target)
+        # 先复制到旁边的临时目录再换进去：复制中途失败时目标保持原样，不会留下半个 skill。
+        staging = None
         if self.source is not None:
-            shutil.copytree(self.source, self.target, ignore=shutil.ignore_patterns(*_IGNORED_NAMES))
+            self.target.parent.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(dir=self.target.parent, prefix=f".{self.target.name}.", suffix=".tmp"))
+        try:
+            if staging is not None:
+                shutil.copytree(self.source, staging, ignore=shutil.ignore_patterns(*_IGNORED_NAMES), dirs_exist_ok=True)
+            if self.target.exists():
+                _rmtree(self.target)
+            if staging is not None:
+                staging.rename(self.target)
+        finally:
+            if staging is not None and staging.exists():
+                _rmtree(staging)
 
 
 def flatten(data: dict[str, Any], prefix: KeyPath = ()) -> dict[KeyPath, Any]:
