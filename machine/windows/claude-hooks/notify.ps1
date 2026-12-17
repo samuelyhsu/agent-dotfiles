@@ -6,7 +6,9 @@ param([switch]$DryRun)
 $msg = 'Claude Code needs your attention'
 $project = $null
 try {
-    $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    # Claude Code 写入的是 UTF-8；[Console]::In 按系统代码页（中文 Windows 为 GBK）解码，中文目录名会变乱码、找不到窗口
+    $stdin = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.UTF8Encoding]::new($false))
+    $data = $stdin.ReadToEnd() | ConvertFrom-Json
     if ($data.message) { $msg = $data.message }
     if ($data.cwd) { $project = Split-Path -Leaf $data.cwd }
 } catch {}
