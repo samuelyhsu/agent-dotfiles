@@ -2,7 +2,7 @@
 # 用法：pwsh -NoProfile -File <本目录>\perfrun.ps1 [-Cores 0-11] [-Isolate] -- <命令> [参数...]
 # 代理的进程树默认被 agent-governor 降为 BelowNormal，计时测试若也以 BelowNormal 运行，结果会随前台活动波动，所以走这里提回 Normal。
 # 绑核让 Normal 级别的测试占不满整机，前台在其余核上总能抢过代理任务；测试没用满的核，BelowNormal 任务照样能用，不浪费。
-# 默认核范围读自同目录 perfrun.json，由 ai_instruction_manager 的 sync.py 按本机 CPU 探测后写入（见其 aimgr/windows.py）。
+# 默认核范围读自同目录 perfrun.json，由 agent-dotfiles 仓库的 sync.py 按本机 CPU 探测后写入（见其 aimgr/windows.py）。
 # -Isolate 用于严格的 A/B 计时：同一时刻只允许一个隔离测试，并请看门狗把其他代理任务挪出测试核（代价是这些核可能闲置）。
 # 不论是否隔离都要登记 perf\<pid>.json：看门狗据此识别 perfrun 的进程树，不把它当成逃逸进程降回 BelowNormal。
 # 不声明 param 块而手工解析 $args：-File 模式下 pwsh 不认 "--"，声明参数会把被测命令的 -c 之类参数当成自己的。
@@ -28,7 +28,7 @@ function ConvertTo-CoreMask([string]$Spec) {
 
 $configPath = Join-Path $PSScriptRoot 'perfrun.json'
 if (-not (Test-Path -LiteralPath $configPath)) {
-    Write-PerfMsg "missing $configPath; run sync.py from the ai_instruction_manager repo"
+    Write-PerfMsg "missing $configPath; run sync.py from the agent-dotfiles repo"
     exit 2
 }
 $cores = [string](Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json).cores

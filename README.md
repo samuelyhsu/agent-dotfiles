@@ -1,4 +1,4 @@
-# AI Instruction Manager
+# agent-dotfiles
 
 在一个仓库里统一维护 Claude Code、Codex、Antigravity 三个 agent 工具的全局提示词、自写 skills 和偏好配置，并一键部署到当前机器。不同操作系统、不同工具之间的差异在源文件里显式标出；只属于某台机器的参数在首次部署时自动探测。
 
