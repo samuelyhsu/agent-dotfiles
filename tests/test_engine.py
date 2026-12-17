@@ -281,6 +281,29 @@ class KeysTest(unittest.TestCase):
         plan = KeysItem("antigravity", target, flatten({"userSettings": {}})).plan(None)
         self.assertEqual(plan.action, "ok")
 
+    def test_scalar_in_the_way_is_drift_and_gets_replaced(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        for name, text, load in (
+            ("c.json", json.dumps({"a": "s", "z": 1}), json.loads),
+            ("c.toml", 'a = "s"\nz = 1\n', tomli.loads),
+        ):
+            target = tmp / name
+            target.write_text(text, encoding="utf-8")
+            plan = KeysItem("codex", target, {("a", "b"): 1}).plan(None)
+            self.assertEqual((plan.action, plan.drift), ("update", True))
+            self.assertIn('! a.b: <a is "s"> -> 1', plan.diff)
+            plan.apply()
+            self.assertEqual(load(target.read_text("utf-8")), {"a": {"b": 1}, "z": 1})
+
+    def test_scalar_the_repo_deployed_is_not_drift(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        target = tmp / "c.json"
+        target.write_text(json.dumps({"a": "s"}), encoding="utf-8")
+        plan = KeysItem("claude", target, {("a", "b"): 1}).plan({("a",): "s"})
+        self.assertEqual((plan.action, plan.drift), ("update", False))
+
 
 class TreeItemTest(unittest.TestCase):
     def test_failed_copy_leaves_target_intact(self):

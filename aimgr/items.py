@@ -189,13 +189,25 @@ def _unwrap(value: Any) -> Any:
     return value.unwrap() if hasattr(value, "unwrap") else value
 
 
+@dataclass(frozen=True)
+class _Blocked:
+    """路径上的某个上层键是标量或列表而不是表（如目标有 a = 1，仓库要 a.b）：写入要先换掉它。"""
+
+    prefix: KeyPath
+    value: Any
+
+
 def _same(a: Any, b: Any) -> bool:
+    if isinstance(a, _Blocked) or isinstance(b, _Blocked):
+        return False
     if a is _MISSING or b is _MISSING:
         return a is b
     return json.dumps(_unwrap(a), sort_keys=True) == json.dumps(_unwrap(b), sort_keys=True)
 
 
 def _show(value: Any) -> str:
+    if isinstance(value, _Blocked):
+        return f"<{'.'.join(value.prefix)} is {_show(value.value)}>"
     return "<absent>" if value is _MISSING else json.dumps(_unwrap(value), ensure_ascii=False)
 
 
@@ -227,8 +239,10 @@ class KeysItem:
     @staticmethod
     def _get(doc: Any, path: KeyPath) -> Any:
         node = doc
-        for key in path:
-            if not hasattr(node, "keys") or key not in node:
+        for depth, key in enumerate(path):
+            if not hasattr(node, "keys"):
+                return _Blocked(path[:depth], _unwrap(node))
+            if key not in node:
                 return _MISSING
             node = node[key]
         return _unwrap(node)
@@ -236,7 +250,8 @@ class KeysItem:
     def _set(self, doc: Any, path: KeyPath, value: Any) -> None:
         node = doc
         for depth, key in enumerate(path[:-1]):
-            if key not in node:
+            # 不是表的上层键（plan 已报为漂移）整个换成表
+            if key not in node or not hasattr(node[key], "keys"):
                 if self.toml:
                     # 中间层下面还是表时用 super table，避免写出空的 [a] 表头
                     node[key] = tomlkit.table(is_super_table=depth < len(path) - 2)
@@ -257,7 +272,11 @@ class KeysItem:
             if _same(current, wanted):
                 continue
             sets[path] = wanted
-            drifted = not _same(current, baseline.get(path, _MISSING))
+            if isinstance(current, _Blocked):
+                # 挡路的正是仓库上次部署的值（仓库自己把这个键从标量改成了表）时不算漂移
+                drifted = not _same(current.value, baseline.get(current.prefix, _MISSING))
+            else:
+                drifted = not _same(current, baseline.get(path, _MISSING))
             drift |= drifted
             mark = "!" if drifted else " "
             lines.append(f"{mark} {'.'.join(path)}: {_show(current)} -> {_show(wanted)}\n")
