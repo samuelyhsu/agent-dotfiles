@@ -83,8 +83,8 @@ class EngineTest(unittest.TestCase):
         settings = self.home / ".claude" / "settings.json"
         prompt.write_text("edited\n", encoding="utf-8")
         data = json.loads(settings.read_text("utf-8"))
-        data["permissions"]["defaultMode"] = "edited"
-        data["permissions"]["allow"] = ["Bash(ls)"]  # 非托管键：改动不算漂移
+        data["attribution"]["commit"] = "edited"
+        data["enabledPlugins"]["other@x"] = True  # 非托管键：改动不算漂移
         settings.write_text(json.dumps(data), encoding="utf-8")
         original_skill = skill.read_bytes()
         skill.write_bytes(b"edited\n")
@@ -92,14 +92,14 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.sync(), 1)
         self.assertEqual(prompt.read_text("utf-8"), "edited\n")
         self.assertTrue(any("[modified outside repo]" in line and "GEMINI.md" in line for line in self.out))
-        self.assertTrue(any('! permissions.defaultMode: "edited" -> "auto"' in line for line in self.out))
+        self.assertTrue(any('! attribution.commit: "edited" -> ""' in line for line in self.out))
 
         self.assertEqual(self.sync(force=True), 0)
         self.assertTrue(prompt.read_text("utf-8").startswith("> Generated from "))
         self.assertEqual(skill.read_bytes(), original_skill)
         data = json.loads(settings.read_text("utf-8"))
-        self.assertEqual(data["permissions"]["defaultMode"], "auto")
-        self.assertEqual(data["permissions"]["allow"], ["Bash(ls)"])
+        self.assertEqual(data["attribution"]["commit"], "")
+        self.assertTrue(data["enabledPlugins"]["other@x"])
 
     def test_dry_run_writes_nothing(self):
         self.assertEqual(self.sync(dry_run=True), 0)
