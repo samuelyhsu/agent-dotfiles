@@ -51,6 +51,9 @@ def render(text: str, facts: Mapping[str, str], variables: Mapping[str, str], so
             kind, arg = directive.group(1), directive.group(2).strip()
             if kind == "if":
                 stack.append([_test(arg, facts, where), False])
+            elif arg:
+                # 没有 @elif：误写成 "@else tool=x" 时若静默忽略条件，就会输出本不该输出的分支
+                raise TemplateError(f"{where}: @{kind} takes no condition, got '{arg}'")
             elif kind == "else":
                 if not stack or stack[-1][1]:
                     raise TemplateError(f"{where}: @else without matching @if")

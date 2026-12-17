@@ -26,6 +26,12 @@ class RenderTest(unittest.TestCase):
         with self.assertRaisesRegex(TemplateError, "unknown tool value"):
             render("<!-- @if tool=cladue -->\nx\n<!-- @end -->\n", FACTS, {}, "t")
 
+    def test_else_and_end_take_no_condition(self):
+        for line in ("<!-- @else tool=codex -->", "<!-- @end tool=claude -->"):
+            text = f"<!-- @if tool=claude -->\nx\n{line}\ny\n<!-- @end -->\n"
+            with self.assertRaisesRegex(TemplateError, "takes no condition"):
+                render(text, FACTS, {}, "t")
+
     def test_unbalanced_blocks_fail(self):
         with self.assertRaises(TemplateError):
             render("<!-- @if os=linux -->\nx\n", FACTS, {}, "t")
