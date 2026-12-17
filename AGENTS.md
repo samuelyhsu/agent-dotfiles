@@ -10,7 +10,7 @@
 | 自写 skill | `skills/<name>/`；frontmatter 必须同时有 `name`（等于目录名）和 `description`，三个工具才都认 |
 | worktree 任务（槽位引擎、任务流程） | `skills/worktree-task/`；改之前读 [docs/features/worktree-task.md](docs/features/worktree-task.md) |
 | 仓库的 AI 工作流适配（规则入口、格式门禁、合入检查、语言包） | `skills/ai-project-setup/`；改之前读 [docs/features/ai-project-setup.md](docs/features/ai-project-setup.md) |
-| 工具偏好配置 | `config/<tool>/<file>`，OS 专属部分放 `<stem>.<os><suffix>` 叠加文件；只放用户主动设置的偏好 |
+| 工具偏好配置 | `config/<tool>/<file>`，OS 专属部分放 `<stem>.<os><suffix>` 叠加文件；它是显式管理清单（含义见 README「差异怎么写」），加键前先征得用户同意 |
 | Windows 本机机制（agent-governor、notify hook） | `machine/windows/` |
 | 新工具、新目标路径、新模板变量 | `aimgr/targets.py` |
 | 提示词和 skill 的中文译文（只给用户阅读，不部署） | `docs/zh/`，按源路径镜像；改了 `prompts/global.md` 或 `skills/` 下的英文 Markdown，就在同一改动里更新对应译文 |

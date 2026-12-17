@@ -46,7 +46,7 @@ class EngineTest(unittest.TestCase):
             for name in SKILLS:
                 self.assertTrue((self.home / base / name / "SKILL.md").is_file(), f"{base}/{name}")
         codex_config = tomli.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
-        self.assertTrue(codex_config["plugins"]["mattpocock-skills@mattpocock"]["enabled"])
+        self.assertEqual(codex_config["marketplaces"]["mattpocock"]["source_type"], "git")
         self.assertNotIn("windows", codex_config)
 
         self.assertEqual(self.sync(), 0)
@@ -61,13 +61,17 @@ class EngineTest(unittest.TestCase):
 
     def test_unmanaged_keys_survive_and_managed_keys_merge(self):
         config = self.home / ".codex" / "config.toml"
-        config.write_text("model = \"old\"\n\n[projects.'d:\\x']\ntrust_level = \"trusted\"\n", encoding="utf-8")
+        config.write_text(
+            "model = \"mine\"\n\n[features]\nmemories = false\n\n[projects.'d:\\x']\ntrust_level = \"trusted\"\n",
+            encoding="utf-8",
+        )
         # 首次运行时目标里已有不同的值且没有基线：按漂移处理
         self.assertEqual(self.sync(), 1)
         self.assertEqual(self.sync(force=True), 0)
         data = tomli.loads(config.read_text("utf-8"))
         self.assertEqual(data["projects"]["d:\\x"]["trust_level"], "trusted")
-        self.assertNotEqual(data["model"], "old")
+        self.assertEqual(data["model"], "mine")
+        self.assertTrue(data["features"]["memories"])
 
     def test_drift_stops_without_writing_and_force_overwrites(self):
         self.sync()
@@ -76,7 +80,7 @@ class EngineTest(unittest.TestCase):
         settings = self.home / ".claude" / "settings.json"
         prompt.write_text("edited\n", encoding="utf-8")
         data = json.loads(settings.read_text("utf-8"))
-        data["model"] = "edited"
+        data["permissions"]["defaultMode"] = "edited"
         data["permissions"]["allow"] = ["Bash(ls)"]  # 非托管键：改动不算漂移
         settings.write_text(json.dumps(data), encoding="utf-8")
         original_skill = skill.read_bytes()
@@ -85,13 +89,13 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.sync(), 1)
         self.assertEqual(prompt.read_text("utf-8"), "edited\n")
         self.assertTrue(any("[modified outside repo]" in line and "GEMINI.md" in line for line in self.out))
-        self.assertTrue(any('! model: "edited" -> "opus"' in line for line in self.out))
+        self.assertTrue(any('! permissions.defaultMode: "edited" -> "auto"' in line for line in self.out))
 
         self.assertEqual(self.sync(force=True), 0)
         self.assertTrue(prompt.read_text("utf-8").startswith("> Generated from "))
         self.assertEqual(skill.read_bytes(), original_skill)
         data = json.loads(settings.read_text("utf-8"))
-        self.assertEqual(data["model"], "opus")
+        self.assertEqual(data["permissions"]["defaultMode"], "auto")
         self.assertEqual(data["permissions"]["allow"], ["Bash(ls)"])
 
     def test_dry_run_writes_nothing(self):
@@ -191,8 +195,6 @@ class EngineTest(unittest.TestCase):
         settings = json.loads((self.home / ".claude" / "settings.json").read_text("utf-8"))
         command = settings["hooks"]["Notification"][0]["hooks"][0]["command"]
         self.assertTrue(command.endswith(f"{(self.home / '.claude').as_posix()}/hooks/notify.ps1"))
-        codex_config = tomli.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
-        self.assertEqual(codex_config["windows"]["sandbox"], "unelevated")
 
 
 class KeysTest(unittest.TestCase):

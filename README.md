@@ -49,7 +49,7 @@ python sync.py --force     # 覆盖在仓库外被改过的目标
 
 条件可以是 `tool=claude|codex|antigravity`，也可以是 `os=windows|macos|linux`，取值用逗号分隔可写多个。完整语法见 [aimgr/template.py](aimgr/template.py)。随机器变化的值写成 `{{变量}}`，可用的变量见 [aimgr/targets.py](aimgr/targets.py) 里的 `variables()`。生成的文件第一行是一句来源说明，提醒人和 agent 去仓库里改源文件。
 
-**配置**：`config/<tool>/<file>` 是各 OS 共用的部分，`<stem>.<os><suffix>`（如 `config.windows.toml`）是叠加在其上的 OS 专属部分。两者深度合并后，只写入其中声明的叶子键；目标文件里的其他键（工具运行时写入的信任列表、权限授予等）原样保留。字符串值里同样可以使用 `{{变量}}`。
+**配置**：`config/<tool>/<file>` 是各 OS 共用的部分，`<stem>.<os><suffix>`（如 `config.windows.toml`）是叠加在其上的 OS 专属部分。两者深度合并后，只写入其中声明的叶子键；目标文件里的其他键（工具运行时写入的信任列表、权限授予等）原样保留。`config/` 就是显式的管理清单：只放你同意纳入同步、且不等于工具默认值的键；model、effort、service tier 这类按任务随时调整的设置不放。字符串值里同样可以使用 `{{变量}}`。
 
 **skills**：原样复制，不经过模板渲染。
 
