@@ -58,6 +58,9 @@ def _lines(data: bytes | None) -> list[str]:
 
 
 def _text_diff(old: bytes | None, new: bytes | None, label: str) -> str:
+    # 新文件只报行数：内容就是仓库里的源文件，整份打出来会淹没真正要看的改动。
+    if old is None and new is not None:
+        return f"+++ {label} (new file, {len(_lines(new))} lines)\n"
     return "".join(difflib.unified_diff(_lines(old), _lines(new), f"{label} (target)", f"{label} (repo)"))
 
 

@@ -42,6 +42,18 @@ def _display(ctx: Context, path: Path) -> str:
         return path.as_posix()
 
 
+def _show_diffs(ctx: Context, changes: list[tuple[Item, Plan]], out: Out) -> None:
+    # 同一份源部署到三个工具，diff 除目标路径外往往一样，只打印第一份。
+    shown: dict[str, Path] = {}
+    for item, plan in changes:
+        body = plan.diff.replace(item.target.as_posix(), "<target>")
+        if body in shown:
+            out(f"{_display(ctx, item.target)}: same changes as {_display(ctx, shown[body])}")
+        else:
+            shown[body] = item.target
+            out(plan.diff.rstrip("\n"))
+
+
 def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = print) -> int:
     values = variables(ctx, machine_values(ctx, persist=not dry_run, out=out))
     items, skipped = desired_items(ctx, values)
@@ -66,13 +78,11 @@ def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = pri
     drifted = [(item, plan) for item, plan in changes if plan.drift]
 
     if dry_run:
-        for _, plan in changes:
-            out(plan.diff.rstrip("\n"))
+        _show_diffs(ctx, drifted + [(item, plan) for item, plan in changes if not plan.drift], out)
         out(f"dry run: {len(changes)} change(s), {len(drifted)} modified outside repo; nothing written")
         return 1 if drifted else 0
     if drifted and not force:
-        for _, plan in drifted:
-            out(plan.diff.rstrip("\n"))
+        _show_diffs(ctx, drifted, out)
         out(
             f"stopped: {len(drifted)} target(s) were modified outside this repo (diff: target -> repo). "
             "Port the changes you want to keep into the repo sources and rerun, or rerun with --force to overwrite. "

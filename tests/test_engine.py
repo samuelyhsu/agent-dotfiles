@@ -147,6 +147,29 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.sync(), 0)
         self.assertEqual(self.out, ["everything up to date"])
 
+    def test_dry_run_shows_drift_first_summarizes_new_files_and_dedupes(self):
+        self.assertEqual(self.sync(dry_run=True), 0)
+        lines = "\n".join(self.out).splitlines()
+        new_file = f"+++ {(self.home / '.claude' / 'skills' / 'worktree-task').as_posix()}/SKILL.md (new file, "
+        self.assertTrue(any(line.startswith(new_file) for line in lines))
+        self.assertFalse(any(line.startswith("+name: ") for line in lines))
+        self.assertIn("~/.agents/skills/worktree-task: same changes as ~/.claude/skills/worktree-task", lines)
+
+        self.sync()
+        state_path = self.tmp / "local" / "state.json"
+        state = json.loads(state_path.read_text("utf-8"))
+        # CLAUDE.md 等于上次部署的旧内容：正常更新；GEMINI.md 在仓库外被改过：漂移，diff 要排在前面
+        claude = self.home / ".claude" / "CLAUDE.md"
+        claude.write_bytes(b"old\n")
+        state["items"]["file:" + claude.as_posix()]["baseline"] = FileItem("claude", claude, b"old\n").plan(None).baseline
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+        gemini = self.home / ".gemini" / "GEMINI.md"
+        gemini.write_text("edited\n", encoding="utf-8")
+        self.assertEqual(self.sync(dry_run=True), 1)
+        lines = "\n".join(self.out).splitlines()
+        first_diff = next(line for line in lines if line.startswith("--- "))
+        self.assertIn("GEMINI.md", first_diff)
+
     def test_windows_adds_machine_section_governor_and_hook(self):
         local = self.tmp / "local"
         local.mkdir()
