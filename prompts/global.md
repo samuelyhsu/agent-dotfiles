@@ -22,6 +22,10 @@
 - Write comments and docstrings in the repo's existing language (Simplified Chinese only if the repo has no established convention); keep all code, identifiers, literals, logs, errors, and CLI text ASCII.
 - Comment *why*, not *what*. State each fact once at its definition (type/field/function); never repeat it at call sites, wrappers, bodies, or tests.
 - Validate external data once, where it enters (CLI args, user input, files, env vars, network, subprocess and third-party output), and parse it into the types the code relies on. Calls between your own functions are not a boundary. Past the boundary, trust the data: no re-checks, `None` guards, fallback defaults or catch-all `try/except` for states the boundary or the code already rules out; if one occurs anyway, it is a bug and should fail loudly.
+<!-- @if os=macos -->
+- The Bash tool runs zsh: an unquoted `$var` is not split on spaces. Pass several arguments as an array (`"${arr[@]}"`, same in zsh and bash) or run the script with bash.
+- zsh also refuses to run a command when an unquoted glob matches no file (`no matches found`): single-quote globs meant for the program, e.g. `--include='*.swift'`, `find . -name '*.md'`.
+<!-- @end -->
 
 ## Running code
 
