@@ -35,7 +35,7 @@ flowchart TD
     list -->|清单为空| done["仓库已是最新"]
     list --> pick["停下，用户挑选"]
     pick --> apply["应用：风格文件整份覆盖，混合文件逐条合并，起草 AGENTS.md 与 worktree_config.py"]
-    apply --> install["pre-commit install"]
+    apply --> install["pre-commit install --allow-missing-config"]
     install -->|用户要求提交| commits["提交适配 → pre-commit run --all-files 的改动单独提交 → SHA 记入 .git-blame-ignore-revs"]
     install --> docs["文档：先迁移，再用 architecture-doc 等 skill 填实骨架"]
     docs --> verify["验证：完成标准、全量 pre-commit 无改动、钩子已装、重新探测无差异"]

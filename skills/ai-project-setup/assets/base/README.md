@@ -5,7 +5,7 @@
 ## 首次准备
 
 ```bash
-pre-commit install
+pre-commit install --allow-missing-config
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 

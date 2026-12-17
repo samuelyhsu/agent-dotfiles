@@ -36,7 +36,7 @@ Where the repo already formats or lints the same files another way (a `black` ho
 3. **Change list**: one item per change, each with what it does, why, and its side effects: files the first full-repo format will rewrite, configs it replaces, tools each developer must install, Windows symlink prerequisites. The docs move and the docs skeleton are an item each. On an adapted repo the list holds only differences; an empty list means the repo is up to date. A repo with no README also needs the one-sentence description its minimal README starts from: ask for it in this round.
 4. **Stop**: present the list; the user picks the items and says whether to commit along the way.
 5. **Apply** the picked items, the docs items excepted, by the rules above and in [reference.md](reference.md). Ask the user for every fact AGENTS.md or the merge checks need that the repo does not show.
-6. **Install** the hook: `pre-commit install`.
+6. **Install** the hook: `pre-commit install --allow-missing-config`. All worktrees share the hook, and without the flag it blocks every commit on a branch that does not have the config yet, `main` before the merge included.
 7. **Commit**, only when the user says so, in the repo's commit style. Up to three commits here, before step 8 touches the docs, so that the format commit holds nothing else:
    1. the adaptation (its hooks run on the files it stages);
    2. `pre-commit run --all-files`, repeated until it passes; the files it changed, alone;
