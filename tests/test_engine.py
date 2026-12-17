@@ -8,6 +8,7 @@ from unittest import mock
 from aimgr.context import Context
 from aimgr.engine import run
 from aimgr.items import FileItem, KeysItem, TreeItem, flatten
+from aimgr.machine import machine_values
 
 import tomli  # 要排在 aimgr 之后：导入 aimgr 时才把 vendor/ 加进 sys.path
 
@@ -193,6 +194,28 @@ class EngineTest(unittest.TestCase):
         with mock.patch("aimgr.engine.write_atomic") as write:
             self.assertEqual(self.sync(), 0)
         write.assert_not_called()
+
+    def test_first_detection_is_saved_only_when_deploying(self):
+        self.sync()
+        (self.home / ".gemini" / "GEMINI.md").write_text("edited\n", encoding="utf-8")
+        save = mock.Mock()
+        with mock.patch("aimgr.engine.machine_values", return_value=({}, save)):
+            self.assertEqual(self.sync(dry_run=True), 1)
+            self.assertEqual(self.sync(), 1)
+            save.assert_not_called()
+            self.assertEqual(self.sync(force=True), 0)
+        save.assert_called_once()
+
+    def test_machine_values_defer_the_write(self):
+        ctx = Context(repo=REPO, home=self.home, os="windows", env={}, local_dir=self.tmp / "local")
+        with mock.patch("aimgr.machine.windows.read_cpu_sets", return_value=[]), mock.patch(
+            "aimgr.machine.windows.choose_perf_cores", return_value=("0-3", "cores")
+        ):
+            values, save = machine_values(ctx, out=self.out.append)
+        self.assertEqual(values, {"perf_cores": "0-3", "perf_core_kind": "cores"})
+        self.assertFalse((self.tmp / "local" / "machine.toml").exists())
+        save()
+        self.assertEqual(machine_values(ctx, out=self.out.append), (values, None))
 
     def test_windows_adds_machine_section_governor_and_hook(self):
         local = self.tmp / "local"

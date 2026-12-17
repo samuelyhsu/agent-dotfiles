@@ -71,8 +71,8 @@ def _show_diffs(ctx: Context, changes: list[tuple[Item, Plan]], out: Out) -> Non
 
 
 def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = print) -> int:
-    values = variables(ctx, machine_values(ctx, persist=not dry_run, out=out))
-    items, skipped = desired_items(ctx, values)
+    machine, save_machine = machine_values(ctx, out=out)
+    items, skipped = desired_items(ctx, variables(ctx, machine))
     state = _load_state(ctx)
 
     plans: list[tuple[Item, Plan]] = []
@@ -106,6 +106,8 @@ def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = pri
         )
         return 1
 
+    if save_machine:
+        save_machine()
     new_state: dict[str, Any] = {}
     processed: set[str] = set()
     written: set[Path] = set()
