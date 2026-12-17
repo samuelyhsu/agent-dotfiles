@@ -99,11 +99,11 @@ class EngineTest(unittest.TestCase):
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
         self.assertFalse((self.tmp / "local" / "state.json").exists())
 
-    def test_items_removed_from_repo_are_pruned(self):
+    def test_removed_files_are_pruned_and_removed_keys_released(self):
         self.sync()
         state_path = self.tmp / "local" / "state.json"
         state = json.loads(state_path.read_text("utf-8"))
-        # 伪造"上次部署过、仓库里已删除"的一个文件、一个 skill 和一个配置键
+        # 伪造"上次部署过、仓库里已删除"的一个文件、一个 skill 和一个配置键；配置键只退出管理，值留着
         stale_file = self.home / ".claude" / "old.md"
         stale_file.write_bytes(b"x\n")
         stale_dir = self.home / ".claude" / "skills" / "old-skill"
@@ -129,7 +129,13 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.sync(), 0)
         self.assertFalse(stale_file.exists())
         self.assertFalse(stale_dir.exists())
-        self.assertNotIn("oldKey", json.loads(settings.read_text("utf-8")))
+        self.assertEqual(json.loads(settings.read_text("utf-8"))["oldKey"], {"nested": 1})
+        self.assertEqual(self.sync(), 0)
+        self.assertEqual(self.out, ["everything up to date"])
+        # 退出管理之后，在工具里改它不算漂移
+        data = json.loads(settings.read_text("utf-8"))
+        data["oldKey"]["nested"] = 2
+        settings.write_text(json.dumps(data), encoding="utf-8")
         self.assertEqual(self.sync(), 0)
         self.assertEqual(self.out, ["everything up to date"])
 

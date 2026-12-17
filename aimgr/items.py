@@ -1,7 +1,7 @@
 """部署项：目标机器上的一个文件、一个目录，或一个配置文件里的若干键。
 
 漂移的统一判定：目标当前状态既不等于期望，也不等于上次部署记录的基线，就说明它在仓库之外被改过（含被删）。
-期望为"不存在"（源已从仓库删除）时，同一套判定决定能否安全删除。
+文件或目录的源从仓库删除后期望为"不存在"，同一套判定决定能否安全删除；配置键不删，见 KeysItem。
 """
 
 from __future__ import annotations
@@ -197,7 +197,10 @@ def _show(value: Any) -> str:
 
 
 class KeysItem:
-    """配置文件里仓库声明的叶子键。按 JSON/TOML 合并写入，其余键（工具运行时写入的状态）原样保留。"""
+    """配置文件里仓库声明的叶子键。按 JSON/TOML 合并写入，其余键（工具运行时写入的状态）原样保留。
+
+    config/ 是用户逐项同意的管理清单：从清单里删掉的键只是不再管理，目标里的值留着，不删。
+    """
 
     kind = "keys"
 
@@ -239,37 +242,18 @@ class KeysItem:
             node = node[key]
         node[path[-1]] = value
 
-    @staticmethod
-    def _delete(doc: Any, path: KeyPath) -> None:
-        chain = [doc]
-        for key in path[:-1]:
-            if key not in chain[-1]:
-                return
-            chain.append(chain[-1][key])
-        chain[-1].pop(path[-1], None)
-        # 删掉因此变空的父表，避免留下空壳
-        for depth in range(len(path) - 1, 0, -1):
-            if len(chain[depth]) == 0:
-                del chain[depth - 1][path[depth - 1]]
-            else:
-                break
-
     def plan(self, baseline: dict[KeyPath, Any] | None) -> Plan:
         baseline = baseline or {}
         doc = self._load()
         sets: dict[KeyPath, Any] = {}
-        deletes: list[KeyPath] = []
         lines: list[str] = []
         drift = False
-        for path in list(self.values) + [p for p in baseline if p not in self.values]:
+        # 只看仓库声明的键；基线里多出来的键已退出管理清单，丢掉即可。
+        for path, wanted in self.values.items():
             current = _MISSING if doc is None else self._get(doc, path)
-            wanted = self.values.get(path, _MISSING)
             if _same(current, wanted):
                 continue
-            if wanted is _MISSING:
-                deletes.append(path)
-            else:
-                sets[path] = wanted
+            sets[path] = wanted
             drifted = not _same(current, baseline.get(path, _MISSING))
             drift |= drifted
             mark = "!" if drifted else " "
@@ -285,8 +269,6 @@ class KeysItem:
                 target_doc = tomlkit.document() if self.toml else {}
             for path, value in sets.items():
                 self._set(target_doc, path, value)
-            for path in deletes:
-                self._delete(target_doc, path)
             _write_bytes(self.target, self._dump(target_doc))
 
         diff = "".join([f"--- {self.target.as_posix()} (keys; '!' = changed outside this repo)\n", *lines]) if lines else ""
@@ -313,7 +295,7 @@ def decode_baseline(kind: str, raw: Any) -> Any:
 
 
 def removal_item(entry: dict[str, Any]) -> Item:
-    """为已从仓库删除的项构造"期望不存在"的部署项，删除也走同一套漂移判定。"""
+    """为已从仓库删除的项构造"期望不存在"的部署项：文件和目录的删除也走同一套漂移判定，配置文件只是退出管理。"""
     tool, target, kind = entry["tool"], Path(entry["target"]), entry["kind"]
     if kind == "file":
         return FileItem(tool, target, None)
