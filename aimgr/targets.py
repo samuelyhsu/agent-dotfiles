@@ -18,12 +18,14 @@ from .template import render, substitute
 
 PROMPT = "prompts/global.md"
 GOVERNOR_DIR = "agent-governor"
+TOOLS_DIR = "agent-tools"
 
 
 def variables(ctx: Context, machine: dict[str, str]) -> dict[str, str]:
     values = {"home": ctx.home.as_posix(), "repo": ctx.repo.as_posix(), "claude_dir": ctx.claude_dir.as_posix()}
     if ctx.os == "windows":
         values["perfrun"] = (ctx.localappdata / GOVERNOR_DIR / "perfrun.ps1").as_posix()
+        values["vsrun"] = (ctx.localappdata / TOOLS_DIR / "vsrun.py").as_posix()
     return values | machine
 
 
@@ -120,6 +122,8 @@ def desired_items(ctx: Context, variables: dict[str, str]) -> tuple[list[Item], 
             items.append(FileItem("windows", dst / name, (src / name).read_bytes()))
         perfrun_config = json.dumps({"cores": variables["perf_cores"]}, indent=2) + "\n"
         items.append(FileItem("windows", dst / "perfrun.json", perfrun_config.encode("utf-8")))
+        vsrun = ctx.repo / "machine" / "windows" / "vsrun.py"
+        items.append(FileItem("windows", ctx.localappdata / TOOLS_DIR / "vsrun.py", vsrun.read_bytes()))
 
     return items, skipped
 

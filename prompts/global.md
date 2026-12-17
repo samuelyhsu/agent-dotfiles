@@ -33,6 +33,9 @@
 ## Running code
 
 - Optimize for time to result (build plus run): run code and tests in the repo's release configuration by default; switch to debug only for a debugger or sanitizers, for checks the release build compiles out, or when release hides the problem. Keep one configuration per task, since switching rebuilds from scratch. The repo's completion criteria still decide the final verification.
+<!-- @if os=windows -->
+- Run MSVC tools (`cl`, CMake configure and build with MSVC) as `python "{{vsrun}}" <command> [args]`: it sets up the Visual Studio x64 environment, so write no vcvars wrapper.
+<!-- @end -->
 
 ## Workflow
 

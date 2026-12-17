@@ -33,6 +33,7 @@ python sync.py --force     # 覆盖在仓库外被改过的目标
 仅 Windows：
 
 - `machine/windows/agent-governor/` 复制到 `%LOCALAPPDATA%\agent-governor\`，并注册登录时启动的计划任务 `agent-governor`（不需要管理员权限）。看门狗脚本更新后，计划任务会自动重启。
+- `machine/windows/vsrun.py` 复制到 `%LOCALAPPDATA%\agent-tools\`。`python vsrun.py <命令> [参数...]` 在 Visual Studio 的 x64 编译环境里运行一条命令。
 - `machine/windows/claude-hooks/notify.ps1` 复制到 `~/.claude/hooks/`。它依赖 VS Code 用户设置 `"window.title": "${rootName}"`，缺少这项设置时同步会给出警告，但不会代为修改。
 
 ## 差异怎么写

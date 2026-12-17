@@ -35,6 +35,9 @@
 ## 运行代码
 
 - 以拿到结果的总时间（构建加运行）为准：默认用仓库的 release 配置运行代码和测试；只有要用调试器或 sanitizer、要用到 release 编译掉的检查、或 release 掩盖了问题时才换 debug。一个任务里固定用一种配置，来回切换会从头构建。最终验证仍按仓库的完成标准跑。
+<!-- @if os=windows -->
+- 运行 MSVC 工具（`cl`、用 MSVC 的 CMake 配置和构建）一律用 `python "{{vsrun}}" <command> [args]`：它会准备好 Visual Studio x64 环境，所以不要再写 vcvars 包装脚本。
+<!-- @end -->
 
 ## 工作流
 
