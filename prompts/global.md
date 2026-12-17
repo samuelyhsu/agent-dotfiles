@@ -33,10 +33,18 @@
 ## Running code
 
 - Optimize for time to result (build plus run): run code and tests in the repo's release configuration by default; switch to debug only for a debugger or sanitizers, for checks the release build compiles out, or when release hides the problem. Keep one configuration per task, since switching rebuilds from scratch. The repo's completion criteria still decide the final verification.
+<!-- @if os=windows -->
+- Run MSVC tools (`cl`, CMake configure and build with MSVC) as `python "{{vsrun}}" <command> [args]`: it sets up the Visual Studio x64 environment, so write no vcvars wrapper.
+<!-- @end -->
 
 ## Workflow
 
 - **Small change**: one commit, finished in this session, nothing to hand over, and external behaviour, interfaces, data formats, dependencies and architecture invariants stay as they are. Restoring documented behaviour counts as small; changing it does not, even in one line. Make a small change directly; run every other change through the worktree-task skill, where I confirm the goal, acceptance criteria and scope before you write code.
+
+## Recurring problems
+
+- A problem that another session will meet again and that cost you a failed attempt or a workaround gets recorded. If it belongs to the repo at hand, put it into that repo's docs or tests with your change.
+- Any other (this machine, the OS, a tool or chip) becomes one entry at the end of `{{retro_dir}}/inbox.md`, without asking me: a `## <date> <symptom>` heading, then the project, the cause (say if unverified), what worked, and a text that finds it in session logs. No credentials. Go no further: installs, environment changes and new rules are decided in a retro (retro skill).
 
 ## Process files
 

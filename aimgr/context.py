@@ -29,7 +29,7 @@ class Context:
     home: Path
     os: str
     env: Mapping[str, str]
-    # 本机私有、不提交的数据：machine.toml（探测出的机器参数）和 state.json（上次部署的基线）。
+    # 本机私有、不提交的数据：machine.toml（探测出的机器参数）、machine.md（本机知识）、state.json（上次部署的基线）和 retro/。
     local_dir: Path
     # 为 False 时不碰操作系统本身（CPU 探测、计划任务、VS Code 设置检查），供测试使用。
     system: bool = True
@@ -50,6 +50,11 @@ class Context:
     @property
     def gemini_dir(self) -> Path:
         return self.home / ".gemini"
+
+    # 单独成目录：Codex 沙箱只放行它，别的项目里的会话才能记候选，又碰不到部署基线。
+    @property
+    def retro_dir(self) -> Path:
+        return self.local_dir / "retro"
 
     @property
     def localappdata(self) -> Path:
