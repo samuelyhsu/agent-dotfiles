@@ -663,6 +663,24 @@ class MergeTest(Sandbox):
         self.assert_ok(self.wt("merge", "--abort", cwd=slot))
         self.assertEqual(self.branch_of(slot), "feat-a")
 
+    def test_merge_keeps_ignored_files_of_the_main_checkout(self):
+        self.commit(
+            self.main, "chore: ignore", {".gitignore": "/scratch/\nlocal.ini\n"}
+        )
+        self.write(self.main / "local.ini", "mine\n")
+        old_main = self.head(self.main, "main")
+        slot = self.start_task(
+            files={".gitignore": "/scratch/\n", "local.ini": "default\n"}
+        )
+
+        result = self.wt("merge", "-m", "merge(a): track local.ini", cwd=slot)
+
+        self.assert_exit(result, 1, "local.ini")
+        self.assertEqual((self.main / "local.ini").read_text("utf-8"), "mine\n")
+        self.assertEqual(self.head(self.main, "main"), old_main)
+        self.assertEqual(self.branch_of(slot), "feat-a")
+        self.assertFalse(self.merge_lock().exists())
+
     def test_unpushed_submodule_commit_reaches_the_main_checkout(self):
         sub = self.root / "sub"
         sub.mkdir()

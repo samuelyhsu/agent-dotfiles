@@ -876,7 +876,8 @@ def merge_finish(repo, state, branch, main_tip):
     if rev(here, MAIN_REF) != main_tip:
         raise Die("main moved during the check: merge again")
     main_checkout_ready(repo)
-    git(repo.main, "merge", "--quiet", "--ff-only", commit)
+    # 默认会静默覆盖主检出里被忽略的同名文件（本机配置之类）；--no-overwrite-ignore 时 git 拒绝
+    git(repo.main, "merge", "--quiet", "--no-overwrite-ignore", "--ff-only", commit)
     return commit
 
 
