@@ -25,7 +25,7 @@ Asset comments are Chinese. In a repo whose comments are in English, translate t
 | `.vscode/extensions.json` | a recommended extension id |
 | `AGENTS.md`, `README.md` | a section by heading, and inside it a bullet, table row or paragraph; worded for the repo, so compared by meaning |
 
-A hook whose `rev` in the repo is newer than the asset's keeps the repo's `rev`; report that the assets are behind.
+A hook whose `rev` in the repo is newer than the asset's keeps the repo's `rev`; report that the assets are behind. The `exclude` the repo set on a skill hook, or at the top level, stays (vendored or generated code the formatters must not rewrite); name it in the change list.
 
 Where the repo already formats or lints the same files another way (a `black` hook, `.prettierrc`, an `.eslintrc` the Biome pack replaces, another markdownlint config), the skill's setup wins: removing the old setup is an item of the change list.
 

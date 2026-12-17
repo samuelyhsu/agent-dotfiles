@@ -91,7 +91,7 @@ flowchart TD
 - **慢检查不进提交钩子**：构建、测试和 clang-tidy、clippy、golangci-lint 这类慢 linter 放进完成标准和合入检查。golangci-lint 的官方钩子只检查 `HEAD` 之后的改动，而 `unused` 这类 linter 要看整个模块。
 - **全量格式化单独提交，并记入 `.git-blame-ignore-revs`**：`git blame` 和 GitHub 的 blame 视图会跳过这个提交，不被纯格式改动淹没。
 - **风格文件整份覆盖，混合文件逐条合并**：风格是跨仓库统一的约定，归 skill 所有；混合文件里仓库有自己的条目（构建目录的忽略规则、本地钩子、项目专属的编辑器设置），合并时保留。
-- **语言包与项目已有配置冲突时以 skill 为准**：同一类文件只能有一种格式化结果。
+- **语言包与项目已有配置冲突时以 skill 为准**：同一类文件只能有一种格式化结果。例外是 `exclude`：仓库排除的第三方或生成代码不该被格式化器改写，所以保留。
 - **`.pre-commit-config.yaml` 按钩子合并，不按 `repo` 块整块替换**：仓库常在同一个钩子仓库里多启用几个钩子，整块替换会把它们删掉。
 - **本地钩子用 `language: unsupported`**：pre-commit 4.4 起用它作 `system` 的别名，`system` 将来会被弃用（pre-commit CHANGELOG 4.4.0）。
 - **Rust 钩子用 `cargo fmt --all`**：`cargo fmt` 从 `Cargo.toml` 读 edition，直接调用 rustfmt 时默认按 2015 edition 解析（rustfmt README）。
