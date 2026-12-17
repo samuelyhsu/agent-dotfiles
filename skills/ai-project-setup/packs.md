@@ -9,8 +9,8 @@ A pack applies when the repo tracks files of its language. The skill's own `tool
 | `js` | `*.js`, `*.ts` and their `jsx`/`tsx`/`m`/`c` variants, `*.css` | biome-check | — | no |
 | `rust` | `*.rs` | rustfmt (`cargo fmt --all`) | `cargo clippy --all-targets -- -D warnings` | no |
 | `go` | `*.go` | gofmt | `golangci-lint run` | no |
-| `swift` | `*.swift` | swift-format (`swift format`) | — | no |
-| `shell` | shell scripts (`*.sh`, `*.bash`, shell shebangs) | shfmt, shellcheck | — | no |
+| `swift` | `*.swift` | swift-format (`swift format`) | — | yes |
+| `shell` | shell scripts (`*.sh`, `*.bash`, shell shebangs) | shfmt, shellcheck | — | yes |
 | `powershell` | `*.ps1`, `*.psm1`, `*.psd1` | PSScriptAnalyzer (`Invoke-Formatter`, `Invoke-ScriptAnalyzer`) | — | no |
 
 Mark an unverified pack as such in the change list: its first real use is its test.

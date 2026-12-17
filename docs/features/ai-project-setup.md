@@ -70,7 +70,7 @@ flowchart TD
 
 ## 限制
 
-- JS/TS、Rust、Go、Swift、Shell、PowerShell 六个语言包没有在真实仓库上验证过，只保证配置语法正确、版本已查实。2026-12-16 在临时仓库里用样例文件冒烟测试过 JS/TS、Go、Shell 的钩子；Rust、Swift、PowerShell 的钩子没有运行过，因为本机没有 cargo、swift，也没有装 PSScriptAnalyzer。
+- JS/TS、Rust、Go、PowerShell 四个语言包没有在真实仓库上验证过，只保证配置语法正确、版本已查实。2026-12-16 在临时仓库里用样例文件冒烟测试过 JS/TS、Go 的钩子；Rust、PowerShell 的钩子没有运行过，因为本机没有 cargo，也没有装 PSScriptAnalyzer。Swift、Shell 两个包 2026-12-17 在一个 iOS 仓库（reconstruction_app）上跑过全量钩子。
 - rustfmt、gofmt、swift-format 随各自工具链安装，pre-commit 钉不住它们的版本，团队只能靠工具链约定统一。PSScriptAnalyzer 的版本钉在脚本里，`pre-commit autoupdate` 不会升级它。
 - 仓库钉不住编辑器侧的版本：LLVM/clangd、pip 装的 gersemi 和 ruff、扩展自带的 prettier、markdownlint、PSScriptAnalyzer 都各自升级。版本与钩子不一致时，保存出来的格式可能和提交时不同，以提交时钩子的结果为准。
 - PowerShell 扩展的格式化设置（`powershell.codeFormatting.*`）与 `Invoke-Formatter` 默认的 CodeFormatting 预设是否一致，没有核对过。

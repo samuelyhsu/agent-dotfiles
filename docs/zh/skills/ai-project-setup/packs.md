@@ -11,8 +11,8 @@
 | `js` | `*.js`、`*.ts` 及其 `jsx`/`tsx`/`m`/`c` 变体、`*.css` | biome-check | — | 否 |
 | `rust` | `*.rs` | rustfmt（`cargo fmt --all`） | `cargo clippy --all-targets -- -D warnings` | 否 |
 | `go` | `*.go` | gofmt | `golangci-lint run` | 否 |
-| `swift` | `*.swift` | swift-format（`swift format`） | — | 否 |
-| `shell` | shell 脚本（`*.sh`、`*.bash`、shell 的 shebang） | shfmt、shellcheck | — | 否 |
+| `swift` | `*.swift` | swift-format（`swift format`） | — | 是 |
+| `shell` | shell 脚本（`*.sh`、`*.bash`、shell 的 shebang） | shfmt、shellcheck | — | 是 |
 | `powershell` | `*.ps1`、`*.psm1`、`*.psd1` | PSScriptAnalyzer（`Invoke-Formatter`、`Invoke-ScriptAnalyzer`） | — | 否 |
 
 在改动清单里标出未验证的语言包：它第一次在真实仓库上使用就是它的测试。
