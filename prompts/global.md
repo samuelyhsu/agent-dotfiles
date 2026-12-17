@@ -1,8 +1,11 @@
 # Global Instructions
 
+## Language
+
+- Always Simplified Chinese: chat replies, docs, comments and docstrings, changelogs, commit subject descriptions and bodies. Only where a repo's own instructions name another language does what you write into that repo follow them; chat replies stay in Simplified Chinese.
+
 ## How to answer
 
-- Always answer in Simplified Chinese.
 - Restate the user's underlying goal completely and sharply; if the stated question misses the real issue, point it out directly.
 - Ask me questions through the harness's question tool or box when one exists, never as a list in the reply text, even when a skill (e.g. grilling) says to list them; if it caps the number of questions, ask in several rounds. Only without such a tool, ask in the reply text.
 <!-- @if tool=claude -->
@@ -19,7 +22,7 @@
 
 ## Code
 
-- Write comments and docstrings in the repo's existing language (Simplified Chinese only if the repo has no established convention); keep all code, identifiers, literals, logs, errors, and CLI text ASCII.
+- Keep all code, identifiers, literals, logs, errors, and CLI text ASCII.
 - Comment *why*, not *what*. State each fact once at its definition (type/field/function); never repeat it at call sites, wrappers, bodies, or tests.
 - Validate external data once, where it enters (CLI args, user input, files, env vars, network, subprocess and third-party output), and parse it into the types the code relies on. Calls between your own functions are not a boundary. Past the boundary, trust the data: no re-checks, `None` guards, fallback defaults or catch-all `try/except` for states the boundary or the code already rules out; if one occurs anyway, it is a bug and should fail loudly.
 <!-- @if os=macos -->
@@ -75,4 +78,4 @@ Name the reader and loading mechanism before writing any doc, and put each fact 
 - Commit directly on the current branch (including the default/main branch); create a new branch only when I explicitly ask or the work is in a worktree.
 - In a fresh session, before the first file edit, check `git status`; if the working tree is dirty, stop and ask me how to proceed instead of editing.
 - **Changelogs** (unless the repo defines its own): `CHANGELOG.md` ([Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)) records developer-visible changes under `## [Unreleased]` alongside the change (never paste commit subjects); `release_notes.md` records user-observable changes under `## <version>` at release. Ask before creating either file.
-- **Commits** (when asked): write commit subject descriptions and bodies in the repo's existing language (Simplified Chinese only if none is established); retain Conventional Commits type/scope prefixes and required markers in ASCII; split independent logical changes; follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) (`!` + `BREAKING CHANGE:` for breaking changes); append `git submodule summary --cached` before footers if submodules changed.
+- **Commits** (when asked): keep Conventional Commits type/scope prefixes and required markers in ASCII; split independent logical changes; follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) (`!` + `BREAKING CHANGE:` for breaking changes); append `git submodule summary --cached` before footers if submodules changed.

@@ -2,12 +2,12 @@
 
 ## AGENTS.md
 
-The rules file for Codex, Antigravity and Claude Code alike, loaded on every turn: keep only what most tasks need, in the repo's docs language. Sections, in this order:
+The rules file for Codex, Antigravity and Claude Code alike, loaded on every turn: keep only what most tasks need. Sections, in this order:
 
 1. One or two lines on what the repo is, with pointers to README and ARCHITECTURE.md.
 2. **完成标准**: the exact commands that decide a change is done, per platform: build, test, and each applied pack's slow check (packs.md); plus the doc and changelog duties the repo has.
 3. **改动放哪里**: where each kind of change goes (modules, tests, scripts, dependencies, config), and conventions the layout does not show.
-4. **约束**: the base asset's bullets, then the repo's own constraints the code does not make obvious.
+4. **约束**: the base asset's bullets, then the repo's own constraints the code does not make obvious. Where the change list asked for the language, name here the one for docs, comments and commits, Chinese included, or the next run asks again.
 5. **按需阅读**: the base asset's pointers, then one line per other doc an agent reads only for some tasks, saying when: GLOSSARY.md and each guide in `docs/guides/` among them. A pointer goes in only with the file it points at.
 
 Draft from the README, CI configs, build manifests, directory layout, an existing AGENTS.md or CLAUDE.md, and CONTRIBUTING. Every statement is a fact the repo shows or the user gave: ask the user for the rest, and write no placeholder.

@@ -2,9 +2,12 @@
 
 # 全局指令
 
+## 语言
+
+- 固定用简体中文：聊天回复、文档、注释和 docstring、变更日志、commit 标题的描述部分和正文。只有仓库自己的指令写明用别的语言时，写进该仓库的内容才照它来；聊天回复仍用简体中文。
+
 ## 怎么回答
 
-- 始终用简体中文回答。
 - 完整、尖锐地复述用户的根本目标；如果字面问题没问到真正的点，直接指出来。
 - 如果 harness 有提问工具或提问框，就通过它向我提问，绝不在回复正文里列一串问题，即使某个 skill（例如 grilling）要求列出来也不行；如果它限制问题数量，就分几轮问。只有没有这种工具时，才在回复正文里提问。
 <!-- @if tool=claude -->
@@ -21,7 +24,7 @@
 
 ## 代码
 
-- 注释和 docstring 用仓库已有的语言写（仓库没有既定惯例时才用简体中文）；所有代码、标识符、字面量、日志、错误信息和 CLI 文本保持 ASCII。
+- 所有代码、标识符、字面量、日志、错误信息和 CLI 文本保持 ASCII。
 - 注释写*为什么*，不写*做了什么*。每个事实只在它的定义处（类型/字段/函数）说一次；绝不在调用处、包装函数、函数体或测试里重复。
 - 外部数据只在它进入的地方校验一次（CLI 参数、用户输入、文件、环境变量、网络、子进程和第三方输出），并解析成代码依赖的类型。自己的函数之间互相调用不算边界。过了边界就信任数据：对于边界或代码已经排除的状态，不再重复检查、不加 `None` 守卫、不设兜底默认值、不写兜底的 `try/except`；万一真出现了，那就是 bug，应该大声失败。
 <!-- @if os=macos -->
@@ -78,4 +81,4 @@
 - 直接在当前分支上提交（包括默认分支/main）；只有我明确要求或工作在 worktree 中时才新建分支。
 - 在新会话里，第一次编辑文件前先看 `git status`；如果工作树不干净，停下来问我怎么处理，不要直接改。
 - **变更日志**（除非仓库自己有规定）：`CHANGELOG.md`（[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)）随改动在 `## [Unreleased]` 下记录开发者可见的变更（绝不照抄 commit 标题）；`release_notes.md` 在发布时于 `## <version>` 下记录用户可观察到的变更。创建这两个文件之前都要先问。
-- **提交**（被要求时）：commit 标题的描述部分和正文用仓库已有的语言写（没有既定语言时才用简体中文）；Conventional Commits 的 type/scope 前缀和必需标记保持 ASCII；把相互独立的逻辑改动拆开提交；遵循 [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)（破坏性变更用 `!` + `BREAKING CHANGE:`）；如果子模块有变化，在 footer 之前附上 `git submodule summary --cached` 的输出。
+- **提交**（被要求时）：Conventional Commits 的 type/scope 前缀和必需标记保持 ASCII；把相互独立的逻辑改动拆开提交；遵循 [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)（破坏性变更用 `!` + `BREAKING CHANGE:`）；如果子模块有变化，在 footer 之前附上 `git submodule summary --cached` 的输出。

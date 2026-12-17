@@ -11,7 +11,7 @@
 
 `assets/base/` 适用于每个仓库；`assets/packs/<pack>/` 在仓库用到对应语言时适用（[packs.md](packs.md)）。资产路径就是目标路径去掉第一段开头的点（`assets/base/vscode/settings.json` 对应 `.vscode/settings.json`，`assets/packs/cpp/clang-tidy` 对应 `.clang-tidy`），这样资产永远不会作用于本 skill 自己的目录。一个目标文件由 base 资产和每个已应用语言包的同名资产拼成，顺序按 packs.md 里的表。
 
-资产里的注释是中文。仓库的注释用英文时，应用时翻译；之后的运行按含义而不是逐字节比较注释。
+资产里的注释是中文。仓库的 AGENTS.md 写明用别的语言时，应用时翻译；之后的运行按含义而不是逐字节比较注释。
 
 **风格文件**（`.editorconfig`、`.markdownlint.jsonc`，以及各语言包自己的文件：`.ruff.toml`、`.clang-format`、`.clang-tidy`、`.gersemirc`、`biome.jsonc`、`tools/pre-commit/psscriptanalyzer.ps1`）归 skill 所有：拼好的资产替换整个文件，只有 packs.md 列出的项目值由仓库保留。
 
@@ -32,8 +32,8 @@
 ## 步骤
 
 1. **预检**：`git status --porcelain` 为空；否则停下来问。
-2. **探测**：仓库用到的语言（`git ls-files`、构建清单）以及由此选中的语言包；每个资产目标，归类为缺失、一致或不同；会被语言包取代的格式化和 lint 配置；[reference.md](reference.md) 里的遗留部件、CLAUDE.md 文件、项目 skill 和文档；README、AGENTS.md；构建、测试和 lint 命令（README、CI、构建文件）。完成标准：每个资产目标和 reference.md 各清单里的每一项都已归类。
-3. **改动清单**：每处改动一项，写明做什么、为什么、副作用：首次全量格式化会改写哪些文件、替换哪些配置、每个开发者要装哪些工具、Windows 上符号链接的前提。文档迁移和文档骨架各占一项。已适配的仓库，清单只列差异；清单为空说明仓库已是最新。没有 README 的仓库还需要一句话描述作为最小 README 的开头：在这一轮里一并问。
+2. **探测**：仓库用到的语言（`git ls-files`、构建清单）以及由此选中的语言包；每个资产目标，归类为缺失、一致或不同；会被语言包取代的格式化和 lint 配置；[reference.md](reference.md) 里的遗留部件、CLAUDE.md 文件、项目 skill 和文档；README、AGENTS.md；已有文档、注释和 commit 主要用什么语言，AGENTS.md 有没有写明；构建、测试和 lint 命令（README、CI、构建文件）。完成标准：每个资产目标和 reference.md 各清单里的每一项都已归类。
+3. **改动清单**：每处改动一项，写明做什么、为什么、副作用：首次全量格式化会改写哪些文件、替换哪些配置、每个开发者要装哪些工具、Windows 上符号链接的前提。文档迁移和文档骨架各占一项。已有内容主要不是中文、AGENTS.md 又没写明语言的仓库，语言占一项：问用户以后用哪种。已适配的仓库，清单只列差异；清单为空说明仓库已是最新。没有 README 的仓库还需要一句话描述作为最小 README 的开头：在这一轮里一并问。
 4. **停下**：呈上清单，用户挑选条目，并说明要不要边做边提交。
 5. **应用**选中的条目（文档两项除外），按上面和 [reference.md](reference.md) 里的规则。AGENTS.md 或合入检查需要、但仓库里看不出来的事实，都问用户。
 6. **安装**钩子：`pre-commit install --allow-missing-config`。所有 worktree 共用这个钩子，不加这个参数时，还没有配置文件的分支（包括合入之前的 `main`）一律提交不了。

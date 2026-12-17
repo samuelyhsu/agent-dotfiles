@@ -9,7 +9,7 @@ The reader is me, steering the project without reading its code; agents reach it
 
 ## Shape
 
-Write it at the repo root, in the language of the repo's existing docs, else Simplified Chinese. Name modules, files and types so readers can symbol-search them; link to other docs, never to code lines, since those links go stale.
+Write it at the repo root. Name modules, files and types so readers can symbol-search them; link to other docs, never to code lines, since those links go stale.
 
 Front matter lists, under `code:`, only the files whose change can alter the structure: build manifests, module entry points, external interfaces. The worktree-task merge refuses a branch that changes one of them but not this doc, so a list that names ordinary source files fires on every task:
 

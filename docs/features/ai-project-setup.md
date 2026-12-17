@@ -15,6 +15,7 @@ code:
 - 有 `.pre-commit-config.yaml`，钩子已装进 `.git/hooks/`；`.editorconfig`、`.gitattributes`、`.markdownlint.jsonc` 和 `.vscode/` 保证保存时的格式与提交时一致。
 - 文档按固定布局放：`ARCHITECTURE.md`、`GLOSSARY.md`、`docs/features/`、`docs/adr/`、`docs/todo/`，需要时有 `docs/guides/`；适配时依据代码填实，没有文档的关键特性在 `docs/features/README.md` 里标「缺」。已有文档搬进这套布局。
 - 有构建、测试或慢检查时，有 `tools/worktree_config.py`，worktree-task 合入时会跑它定义的检查。`.gitignore` 忽略 `/scratch/`。
+- 已有内容主要不是中文、AGENTS.md 又没写明语言的仓库，适配时由用户选定语言，写进 AGENTS.md 的「约束」。
 - 用户要求提交时，首次适配最多落下五个提交：适配本身、全量格式化、把格式化提交写进 `.git-blame-ignore-revs`、文档迁移、文档骨架。
 
 操作步骤和规则以随 skill 部署的 [SKILL.md](../../skills/ai-project-setup/SKILL.md)、[reference.md](../../skills/ai-project-setup/reference.md)、[packs.md](../../skills/ai-project-setup/packs.md) 为准，只在那里写全。本文写维护时才需要的内容：设计理由、不变式、限制，以及升级资产版本的步骤。
@@ -88,6 +89,7 @@ flowchart TD
 - **文档规则不写进目标仓库**：布局和工作流的规则只在全局提示词和各 skill 里，目标仓库只放文档本身和 AGENTS.md 里的指针，免得每个仓库一份副本、改规则时逐个重跑。
 - **旧文档搬进新布局，不原地保留**：新文档按全局规则写进 `docs/features/`，旧文档留在外面就长期两套并存。正文和章节号不动，因为代码注释按章节号引用。
 - **文档在工具提交之后才动**：全量格式化的提交里只有格式改动，迁移提交里只有移动和引用修正，两者都好审。
+- **语言写进目标仓库的 AGENTS.md，选中文也写**：全局提示词固定用中文，只认仓库自己写明的例外，不写明的英文仓库会中英混杂。仓库不留版本标记，选了中文却不写，重跑时会再问一遍。
 - **没做的事只放 `docs/todo/`**：方案和现状混在一起时，agent 会把没做的方案当成已有功能。
 - **源码目录不管**：各语言有自己的惯例，搬动会牵动构建脚本、import 和 git 历史；C++ 的源码结构由 project-template-cpp 负责。
 - **钉死钩子版本**：格式化结果同时取决于配置和工具版本，只有钉死版本，多人、多台机器和重跑才得到一样的结果。

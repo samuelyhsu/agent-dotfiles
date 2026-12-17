@@ -21,7 +21,7 @@ Otherwise code docs at the definitions carry it. When a case is borderline, ask 
 
 ## Shape
 
-Write in the language of the repo's existing docs, else Simplified Chinese. Name modules, files, types and functions so readers can symbol-search them; link to tests and other docs, never to code lines, since those links go stale.
+Name modules, files, types and functions so readers can symbol-search them; link to tests and other docs, never to code lines, since those links go stale.
 
 Front matter lists the code the doc describes, as repo-relative paths or globs, one per line. Audits compare against it, and the worktree-task merge refuses a branch that changes this code but not the doc, so list the code that carries the behaviour, not everything it touches:
 
