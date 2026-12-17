@@ -13,7 +13,7 @@ Brings a repo to the state this skill's assets describe: AGENTS.md as the one ru
 
 Asset comments are Chinese. In a repo whose AGENTS.md names another language, translate them when applying, and compare comments by meaning, not bytes, on later runs.
 
-**Style files** (`.editorconfig`, `.markdownlint.jsonc` and each pack's own files: `.ruff.toml`, `.clang-format`, `.clang-tidy`, `.gersemirc`, `biome.jsonc`, `tools/pre-commit/psscriptanalyzer.ps1`) belong to the skill: the assembled assets replace the whole file, except the project values packs.md names, which the repo keeps.
+**Style files** (`.editorconfig`, `.markdownlint.jsonc` and each pack's own files: `.ruff.toml`, `.clang-format`, `.clang-tidy`, `.gersemirc`, `biome.jsonc`, `tools/pre-commit/psscriptanalyzer.ps1`) belong to the skill: the assembled assets replace the whole file, except the project values, which the repo keeps: those packs.md names; in `.editorconfig`, a section for a file type no applied pack formats (Metal shaders, say); in `.markdownlint.jsonc`, the setting of a rule the asset does not configure, with a comment saying why the repo's documents need it.
 
 **Mixed files** (`.pre-commit-config.yaml`, `.gitignore`, `.gitattributes`, `.vscode/settings.json`, `.vscode/extensions.json`, `AGENTS.md`, `README.md`, the `docs/*/README.md` indexes) merge entry by entry. Every skill entry is present and equal to its asset; the repo's own entries stay (after the skill's in the config files; in AGENTS.md and README where they read best); an entry of a pack the repo no longer uses goes. An entry is:
 
@@ -25,7 +25,7 @@ Asset comments are Chinese. In a repo whose AGENTS.md names another language, tr
 | `.vscode/extensions.json` | a recommended extension id |
 | `AGENTS.md`, `README.md`, `docs/*/README.md` | a section by heading, and inside it a bullet, table row or paragraph; worded for the repo, so compared by meaning |
 
-A hook whose `rev` in the repo is newer than the asset's keeps the repo's `rev`; report that the assets are behind. The `exclude` the repo set on a skill hook, or at the top level, stays (vendored or generated code the formatters must not rewrite); name it in the change list.
+A hook whose `rev` in the repo is newer than the asset's keeps the repo's `rev`; report that the assets are behind. A key the repo set on a skill hook where the asset sets none stays, with a comment saying why (an `exclude` for vendored or generated code the formatters must not rewrite, `stages` for hook types the repo installs beyond `pre-commit`), and so does a top-level `exclude`; name each in the change list.
 
 Where the repo already formats or lints the same files another way (a `black` hook, `.prettierrc`, an `.eslintrc` the Biome pack replaces, another markdownlint config), the skill's setup wins: removing the old setup is an item of the change list.
 

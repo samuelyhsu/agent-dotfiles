@@ -103,8 +103,8 @@ flowchart TD
 - **会话中不跑格式化，交给提交钩子**：中途格式化会让磁盘内容与 agent 上下文里的文本对不上，后续编辑匹配失败；`ruff-check --fix` 还会删掉刚写、下一步才用到的 import。
 - **慢检查不进提交钩子**：构建、测试和 clang-tidy、clippy、golangci-lint 这类慢 linter 放进完成标准和合入检查。golangci-lint 的官方钩子只检查 `HEAD` 之后的改动，而 `unused` 这类 linter 要看整个模块。
 - **全量格式化单独提交，并记入 `.git-blame-ignore-revs`**：`git blame` 和 GitHub 的 blame 视图会跳过这个提交，不被纯格式改动淹没。
-- **风格文件整份覆盖，混合文件逐条合并**：风格是跨仓库统一的约定，归 skill 所有；混合文件里仓库有自己的条目（构建目录的忽略规则、本地钩子、项目专属的编辑器设置），合并时保留。
-- **语言包与项目已有配置冲突时以 skill 为准**：同一类文件只能有一种格式化结果。例外是 `exclude`：仓库排除的第三方或生成代码不该被格式化器改写，所以保留。
+- **风格文件整份覆盖，混合文件逐条合并**：风格是跨仓库统一的约定，归 skill 所有；混合文件里仓库有自己的条目（构建目录的忽略规则、本地钩子、项目专属的编辑器设置），合并时保留。风格文件里资产管不到的部分例外：没有语言包格式化的文件类型（如 Metal）在 `.editorconfig` 里的缩进、资产没配置的 markdownlint 规则，是仓库自己文件的约定而不是跨仓库的风格，覆盖掉只会让编辑器按另一种缩进改现有文件，或在文档里多出成片的提示，所以作为项目值保留。
+- **语言包与项目已有配置冲突时以 skill 为准**：同一类文件只能有一种格式化结果。例外是仓库在 skill 钩子上加的、资产没设的键，它们不改变格式化结果：`exclude`，仓库排除的第三方或生成代码不该被格式化器改写；`stages`，仓库在 `pre-commit` 之外还装了别的钩子类型时要写明，因为 pre-commit-hooks 的清单给 `trailing-whitespace`、`end-of-file-fixer`、`check-added-large-files`、`destroyed-symlinks` 写死了 stages，不跟顶层的 `default_stages`。
 - **pre-commit-hooks 的两项检查带参数**：worktree-task 提交合并时跳过钩子，之后才对合并范围跑 `pre-commit run --from-ref`；这时 git 已不在合并中、暂存区也是空的，不带 `--assume-in-merge` 的 `check-merge-conflict` 和不带 `--enforce-all` 的 `check-added-large-files` 什么都不查（pre-commit-hooks v6.0.0 源码）。代价是每次提交也查冲突标记：单独一行恰好 7 个 `=` 的 setext 标题会被误报。
 - **`.pre-commit-config.yaml` 按钩子合并，不按 `repo` 块整块替换**：仓库常在同一个钩子仓库里多启用几个钩子，整块替换会把它们删掉。
 - **skill 自己加的 `tools/worktree_config.py` 不触发 python 包**：否则没有 Python 的仓库第二次适配时多出一个语言包，首次与重跑的结果不一致。

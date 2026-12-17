@@ -13,7 +13,7 @@
 
 资产里的注释是中文。仓库的 AGENTS.md 写明用别的语言时，应用时翻译；之后的运行按含义而不是逐字节比较注释。
 
-**风格文件**（`.editorconfig`、`.markdownlint.jsonc`，以及各语言包自己的文件：`.ruff.toml`、`.clang-format`、`.clang-tidy`、`.gersemirc`、`biome.jsonc`、`tools/pre-commit/psscriptanalyzer.ps1`）归 skill 所有：拼好的资产替换整个文件，只有 packs.md 列出的项目值由仓库保留。
+**风格文件**（`.editorconfig`、`.markdownlint.jsonc`，以及各语言包自己的文件：`.ruff.toml`、`.clang-format`、`.clang-tidy`、`.gersemirc`、`biome.jsonc`、`tools/pre-commit/psscriptanalyzer.ps1`）归 skill 所有：拼好的资产替换整个文件，只有项目值由仓库保留：packs.md 列出的那些；`.editorconfig` 里没有已应用语言包格式化的文件类型的一节（比如 Metal 着色器）；`.markdownlint.jsonc` 里资产没有配置的规则的设置，附注释说明仓库的文档为什么需要它。
 
 **混合文件**（`.pre-commit-config.yaml`、`.gitignore`、`.gitattributes`、`.vscode/settings.json`、`.vscode/extensions.json`、`AGENTS.md`、`README.md`、`docs/*/README.md` 各索引）逐条合并：skill 的每个条目都存在且与资产一致；仓库自己的条目保留（配置文件里排在 skill 的条目之后；AGENTS.md 和 README 里放在读起来最顺的位置）；仓库已不再使用的语言包的条目删掉。条目的定义：
 
@@ -25,7 +25,7 @@
 | `.vscode/extensions.json` | 一个推荐扩展 id |
 | `AGENTS.md`、`README.md`、`docs/*/README.md` | 按标题划分的一节，以及节里的一个列表项、表格行或段落；按仓库措辞，所以按含义比较 |
 
-仓库里某个钩子的 `rev` 比资产里的新时，保留仓库的 `rev`，并报告资产落后了。仓库给 skill 的钩子或在顶层设的 `exclude` 保留（格式化器不能改写的第三方或生成代码），并在改动清单里写明。
+仓库里某个钩子的 `rev` 比资产里的新时，保留仓库的 `rev`，并报告资产落后了。仓库在 skill 的钩子上设了、而资产没有设的键保留，附注释说明原因（格式化器不能改写的第三方或生成代码的 `exclude`，仓库在 `pre-commit` 之外还安装的钩子类型所需的 `stages`），顶层的 `exclude` 也保留；每一项都在改动清单里写明。
 
 仓库已经用别的方式格式化或检查同一类文件时（一个 `black` 钩子、`.prettierrc`、会被 Biome 包取代的 `.eslintrc`、另一份 markdownlint 配置），以 skill 的配置为准：删除旧配置作为改动清单里的一项。
 
