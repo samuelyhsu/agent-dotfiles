@@ -45,6 +45,7 @@
 ## shell
 
 - shfmt 从 `.editorconfig` 读取缩进和其他选项。
+- shellcheck 带 `--external-sources` 运行：不带时，`source` 了别的文件的脚本，只要那个文件不在被检查的文件里（没改动它的每次提交都是这样），就会报 SC1091 而失败。
 
 ## powershell
 

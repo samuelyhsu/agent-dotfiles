@@ -8,3 +8,5 @@ repos:
     rev: v0.12.0.1
     hooks:
       - id: shellcheck
+        # 跟进脚本 source 的文件：只提交脚本本身时，被 source 的文件不在输入里，不加会报 SC1091
+        args: [--external-sources]

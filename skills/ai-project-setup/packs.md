@@ -43,6 +43,7 @@ Every hook `rev` and tool version in the assets was checked against the hook rep
 ## shell
 
 - shfmt takes indentation and its other options from `.editorconfig`.
+- shellcheck runs with `--external-sources`: without it, a script that `source`s another file fails with SC1091 whenever that file is not among the files checked, which is every commit that leaves it alone.
 
 ## powershell
 
