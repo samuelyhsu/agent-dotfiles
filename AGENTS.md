@@ -25,6 +25,7 @@
 
 ## 容易踩的坑
 
+- 仓库根目录不放 CLAUDE.md：有它 Claude Code 就不直接读本文件（官方文档 <https://code.claude.com/docs/en/memory>，2026-12-17 查阅）。
 - Claude Code 注入 CLAUDE.md 前会删掉块级 HTML 注释：要让 agent 看到的内容写成正文。模板的 `<!-- @if -->` 行渲染时已删除，不受影响。
 - Antigravity 会累加加载它找到的每个全局规则文件（`~/.gemini/GEMINI.md`、`~/.gemini/AGENTS.md`、`~/.gemini/config/rules/*.md` 等）：提示词只写到 `GEMINI.md` 一处，否则会重复加载。
 - 部署按字节比对：仓库统一 LF（`.gitattributes`）；`notify.ps1` 必须保留 UTF-8 BOM（Windows PowerShell 5.1 会把无 BOM 文件按 GBK 读）。
