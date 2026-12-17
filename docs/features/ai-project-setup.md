@@ -92,7 +92,8 @@ flowchart TD
 - **源码目录不管**：各语言有自己的惯例，搬动会牵动构建脚本、import 和 git 历史；C++ 的源码结构由 project-template-cpp 负责。
 - **钉死钩子版本**：格式化结果同时取决于配置和工具版本，只有钉死版本，多人、多台机器和重跑才得到一样的结果。
 - **markdownlint 全部设为 warning 并带 `--fix`**：能修的自动修掉，修不了的只提示，免得中文文档里的误报拦住提交。
-- **`.ruff.toml` 的 target-version 钉在 py310**：自动修复会按目标版本改写代码；取 Ubuntu 22.04 LTS 自带的 3.10，改出来的代码在旧环境上也能跑。
+- **`.ruff.toml` 的 target-version 钉在 py310**：自动修复会按目标版本改写代码；取 Ubuntu 22.04 LTS 自带的 3.10，改出来的代码在旧环境上也能跑。仓库写明了自己的最低版本时用仓库的。
+- **Python 行宽由仓库保留**：2026-12-17 在 ups_location_algorithm 上预演，把它的 120 列改成 Ruff 默认的 88 会重排 27 个文件，淹没 blame，却不改善任何东西。
 - **python 包的 `.gitignore` 不列 `/.ruff_cache/`**：ruff 建缓存目录时会在里面放一个忽略全部内容的 `.gitignore`（2026-12-16 本机实测）。
 - **`.claude/skills` 整个链接到 `.agents/skills`**：Codex 和 Antigravity 读 `.agents/skills/`，Claude Code 只读 `.claude/skills/`。整个目录链接过去，新增 skill 时不用再维护链接；不链接整个 `.claude/`，因为 `claude --worktree` 拒绝在 `.claude` 是符号链接的仓库里建工作树。
 - **项目 skill 目录只在仓库已有项目 skill 时才建**：符号链接在 Windows 上要求开发者模式和 `core.symlinks=true`，没有 skill 的仓库不必承担这个前提（推断）。
