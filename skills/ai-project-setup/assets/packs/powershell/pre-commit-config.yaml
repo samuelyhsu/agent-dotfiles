@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      # PSScriptAnalyzer 是 PowerShell 模块，pre-commit 钉不住版本，版本钉在脚本里
+      - id: psscriptanalyzer
+        name: PSScriptAnalyzer
+        entry: pwsh -NoProfile -NonInteractive -File tools/pre-commit/psscriptanalyzer.ps1
+        language: unsupported
+        types: [powershell]

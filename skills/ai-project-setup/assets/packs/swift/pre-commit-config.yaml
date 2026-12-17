@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      # swift-format 随 Swift 6 起的工具链安装（swift format），pre-commit 钉不住版本
+      - id: swift-format
+        name: swift-format
+        entry: swift format --in-place
+        language: unsupported
+        types: [swift]

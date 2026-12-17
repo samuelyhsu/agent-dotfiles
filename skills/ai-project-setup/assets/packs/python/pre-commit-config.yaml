@@ -1,0 +1,10 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      # 带 --fix 的检查排在格式化之前：自动修复的改动可能还要重新格式化
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+        # 默认还会格式化 Markdown 里的 Python 代码块，Markdown 交给 markdownlint
+        types_or: [python, pyi]

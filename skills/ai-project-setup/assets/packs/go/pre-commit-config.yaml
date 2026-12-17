@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      # gofmt 随 Go 工具链安装，pre-commit 钉不住版本
+      - id: gofmt
+        name: gofmt
+        entry: gofmt -w
+        language: unsupported
+        types: [go]

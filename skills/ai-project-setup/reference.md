@@ -1,0 +1,65 @@
+# AI project setup reference
+
+## AGENTS.md
+
+The rules file for Codex, Antigravity and Claude Code alike, loaded on every turn: keep only what most tasks need, in the repo's docs language. Sections, in this order:
+
+1. One or two lines on what the repo is, with pointers to README and ARCHITECTURE.md.
+2. **完成标准**: the exact commands that decide a change is done, per platform: build, test, and each applied pack's slow check (packs.md); plus the doc and changelog duties the repo has.
+3. **改动放哪里**: where each kind of change goes (modules, tests, scripts, dependencies, config), and conventions the layout does not show.
+4. **约束**: the base asset's bullets, then the repo's own constraints the code does not make obvious.
+5. **按需阅读**: one line per doc an agent reads only for some tasks, saying when. Leave the section out when there is none.
+
+Draft from the README, CI configs, build manifests, directory layout, an existing AGENTS.md or CLAUDE.md, and CONTRIBUTING. Every statement is a fact the repo shows or the user gave: ask the user for the rest, and write no placeholder.
+
+**CLAUDE.md**: Claude Code reads AGENTS.md only while no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists in the working directory or above it. Merge the content of `CLAUDE.md` and `.claude/CLAUDE.md` into AGENTS.md (an `@AGENTS.md` import line carries nothing), then delete them. `CLAUDE.local.md` is one person's untracked notes: show it to the user, who decides where its content goes, then delete it.
+
+## README.md
+
+Merge the base asset's and the applied packs' README sections into the repo's README. Adjust them to the repo:
+
+- The `git config blame.ignoreRevsFile` line goes in only with the commit that creates `.git-blame-ignore-revs`: pointing git at a missing file breaks `git blame`.
+- With project skills, add to 首次准备: on Windows, turn on Developer Mode (or get the symlink privilege) and run `git config --global core.symlinks true` before cloning, because `.claude/skills` is a symlink that otherwise checks out as a text file holding its target path; a clone made without them recovers with `git config --unset core.symlinks` then `git checkout -- .claude/skills`.
+- A repo with no README gets a minimal one: a title, the user's one-sentence description, then these sections.
+
+## tools/worktree_config.py
+
+The merge checks the worktree-task skill runs before a task branch lands on `main`. Its interface is in the worktree-task skill's reference.md, section "Repo checks". Create it when the repo has build, test or slow-lint commands; a repo with none has no file.
+
+- One `Check` per group of AGENTS.md completion criteria, running the same commands: the criteria are the source, the checks their executable copy. A command that needs an earlier one's output (a linter reading `compile_commands.json`) goes in a later `Check`, whose `commands` callable runs only when that check starts.
+- `select_project_checks` returns a check only when the changed paths can affect it: build inputs, not docs.
+- `check_env` fails fast, naming what to install or which shell to open, for every tool and environment its commands need (`shutil.which`, a Visual Studio developer environment on Windows).
+- Standard library only, plus `from worktree import Check, Die`.
+- A file from the old template model keeps only `select_project_checks` and its helpers: the engine reads nothing else (`MAX_SLOTS`, `SLOT_LIMIT_REASON`, `ENABLE_*`, `PYTHON_TEST_PATHS`, `CHANGELOG_PATHS`, `MERGE_TITLE_PATTERN`, `COMMIT_SCOPE_PATTERN`, `CHECK_MERGE_SCOPE` go).
+
+Verify that it loads and selects as intended, from the repo root, with the worktree-task skill's `scripts/` directory:
+
+```sh
+python -c "import sys; sys.path[:0] = ['<worktree-task>/scripts', 'tools']; from pathlib import Path; import worktree_config as c; checks = c.select_project_checks(Path.cwd(), ['<a changed path>']); [ch.check_env and ch.check_env() for ch in checks]; print([ch.name for ch in checks])"
+```
+
+## Project skills
+
+Codex and Antigravity read project skills from `.agents/skills/`; Claude Code reads only `.claude/skills/`. When the repo has project skills (a `SKILL.md` under `.claude/skills/`, `.agents/skills/` or `.agent/skills/`), move them all to `.agents/skills/<name>/` and make `.claude/skills` a directory symlink to `../.agents/skills`. Link `.claude/skills`, never `.claude/` itself: `claude --worktree` refuses a repo whose `.claude` is a symlink.
+
+- On Windows, check Developer Mode (or the symlink privilege) and `git config core.symlinks` = `true` first; when either is missing, stop and tell the user how to enable it.
+- Create the link through git, so the stored target is exactly `../.agents/skills` on every platform:
+
+  ```sh
+  git update-index --add --cacheinfo "120000,$(printf '%s' ../.agents/skills | git hash-object -w --stdin),.claude/skills"
+  git checkout -- .claude/skills
+  ```
+
+- Add to AGENTS.md 改动放哪里: project skills live only in `.agents/skills/<name>/`; `.claude/skills` links to it, and git does not follow the link, so stage paths under `.agents/skills/`.
+- A repo without project skills has neither directory: remove a leftover `.claude/skills` link and an empty `.agents/` or `.claude/`.
+
+## Legacy parts
+
+Parts of the old ai_project_template workflow, which the global worktree-task skill replaces. Each one found is an item: delete it, or move what it holds.
+
+- `tools/worktree.py` and its tests (`tools/tests/test_worktree.py`, and `tools/tests/` once nothing else is in it).
+- The project skills `task-start` and `task-finish`.
+- Task records in `.tasks/<name>/` of the main checkout: move each to `scratch/tasks/<name>/`, then remove `.tasks`. Old slots (`<main checkout>.worktrees/<N>/`) hold a `.tasks` symlink: remove it in each.
+- `.gitignore` lines `/.tasks` and `CLAUDE.local.md` with their comments.
+- Old `tools/worktree_config.py` keys (above).
+- Docs describing the old engine, its commands, `.tasks/` or the `git clean` exclusions for it: rewrite what still holds for the repo (releases only on `main`, for one) and drop the rest, in AGENTS.md, README, ARCHITECTURE.md and `docs/`.

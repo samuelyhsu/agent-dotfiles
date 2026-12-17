@@ -1,0 +1,2 @@
+[{CMakeLists.txt,*.cmake}]
+indent_size = 4
