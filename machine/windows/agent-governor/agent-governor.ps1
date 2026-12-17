@@ -24,7 +24,10 @@ New-Item -ItemType Directory -Force -Path $logDir, $perfDir | Out-Null
 if (-not $DryRun) {
     # 登录触发和手动启动可能叠加；两个实例会互相覆盖亲和性的原值记录。
     $mutex = [Threading.Mutex]::new($false, 'Local\agent-governor-singleton')
-    if (-not $mutex.WaitOne(0)) { exit 0 }
+    # 计划任务重启时旧实例可能还没退完，等它一会儿；旧实例被强杀时锁处于遗弃状态，WaitOne 抛异常但锁已归本进程。
+    $owned = $false
+    try { $owned = $mutex.WaitOne([TimeSpan]::FromSeconds(10)) } catch [Threading.AbandonedMutexException] { $owned = $true }
+    if (-not $owned) { exit 0 }
     # 计划任务默认以 BelowNormal 启动；看门狗要在代理占满 CPU 时仍能按时动作，它自身每轮只花几十毫秒。
     (Get-Process -Id $PID).PriorityClass = 'Normal'
 }

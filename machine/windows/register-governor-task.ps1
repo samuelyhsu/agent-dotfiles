@@ -30,6 +30,14 @@ if (-not $task -or $action.Execute -ne $pwsh -or $action.Arguments -ne $argument
 
 if ($Restart) {
     Stop-ScheduledTask -TaskName $name
+    # 任务设了 MultipleInstances IgnoreNew：旧实例还在 Running 时这次启动会被忽略，先等它停下
+    $deadline = (Get-Date).AddSeconds(10)
+    while ((Get-ScheduledTask -TaskName $name).State -eq 'Running' -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 200
+    }
+    if ((Get-ScheduledTask -TaskName $name).State -eq 'Running') {
+        throw "scheduled task $name is still running 10s after Stop-ScheduledTask, so the updated script was not started; run Stop-ScheduledTask $name, then Start-ScheduledTask $name"
+    }
     Start-ScheduledTask -TaskName $name
     Write-Output "restarted scheduled task $name"
 }
