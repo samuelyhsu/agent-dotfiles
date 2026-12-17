@@ -14,7 +14,7 @@ Codex、Antigravity 和 Claude Code 共用的规则文件，每轮都加载：�
 
 依据 README、CI 配置、构建清单、目录结构、已有的 AGENTS.md 或 CLAUDE.md、CONTRIBUTING 起草。每一句都是仓库里看得到或用户给出的事实：其余的问用户，不写占位内容。
 
-**CLAUDE.md**：只有工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md` 或 `CLAUDE.local.md` 时，Claude Code 才读 AGENTS.md。把 `CLAUDE.md` 和 `.claude/CLAUDE.md` 的内容并入 AGENTS.md（`@AGENTS.md` 这一行导入不带任何内容），然后删掉它们。`CLAUDE.local.md` 是个人的、未跟踪的笔记：拿给用户看，由用户决定其内容去哪里，然后删掉它。
+**CLAUDE.md**：只有工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md` 或 `CLAUDE.local.md` 时，Claude Code 才读 AGENTS.md。把 `CLAUDE.md` 和 `.claude/CLAUDE.md` 的内容并入 AGENTS.md（`@AGENTS.md` 这一行导入不带任何内容），然后删掉它们。`CLAUDE.local.md` 是个人的、未跟踪的笔记：拿给用户看，由用户决定其内容去哪里，然后删掉它。本机上仓库的上级目录里有这些文件之一时（某个工作区自己的），删掉仓库的 CLAUDE.md 会让 Claude Code 看不到 AGENTS.md：保留或新建一个只含 `@AGENTS.md` 的 `CLAUDE.md`，相应改写 AGENTS.md 里来自 base 资产的那条 CLAUDE.md 约束，并在改动清单里说明原因。
 
 ## README.md
 

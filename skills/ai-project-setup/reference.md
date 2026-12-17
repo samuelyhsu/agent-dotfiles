@@ -12,7 +12,7 @@ The rules file for Codex, Antigravity and Claude Code alike, loaded on every tur
 
 Draft from the README, CI configs, build manifests, directory layout, an existing AGENTS.md or CLAUDE.md, and CONTRIBUTING. Every statement is a fact the repo shows or the user gave: ask the user for the rest, and write no placeholder.
 
-**CLAUDE.md**: Claude Code reads AGENTS.md only while no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists in the working directory or above it. Merge the content of `CLAUDE.md` and `.claude/CLAUDE.md` into AGENTS.md (an `@AGENTS.md` import line carries nothing), then delete them. `CLAUDE.local.md` is one person's untracked notes: show it to the user, who decides where its content goes, then delete it.
+**CLAUDE.md**: Claude Code reads AGENTS.md only while no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists in the working directory or above it. Merge the content of `CLAUDE.md` and `.claude/CLAUDE.md` into AGENTS.md (an `@AGENTS.md` import line carries nothing), then delete them. `CLAUDE.local.md` is one person's untracked notes: show it to the user, who decides where its content goes, then delete it. When one of those files sits above the repo on this machine (a workspace's own), deleting the repo's would hide AGENTS.md from Claude Code: keep, or create, a `CLAUDE.md` holding only `@AGENTS.md`, word the base asset's CLAUDE.md bullet in AGENTS.md to match, and say why in the change list.
 
 ## README.md
 

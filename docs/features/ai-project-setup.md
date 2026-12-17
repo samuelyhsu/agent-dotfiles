@@ -11,7 +11,7 @@ code:
 
 适配后的仓库可以看到这些结果：
 
-- 规则只有 AGENTS.md 一份，没有任何 CLAUDE.md。
+- 规则只有 AGENTS.md 一份，没有 CLAUDE.md；仅当本机上仓库的上级目录有 CLAUDE.md 时，留一个只含 `@AGENTS.md` 的 CLAUDE.md。
 - 有 `.pre-commit-config.yaml`，钩子已装进 `.git/hooks/`；`.editorconfig`、`.gitattributes`、`.markdownlint.jsonc` 和 `.vscode/` 保证保存时的格式与提交时一致。
 - 有构建、测试或慢检查时，有 `tools/worktree_config.py`，worktree-task 合入时会跑它定义的检查。`.gitignore` 忽略 `/scratch/`。
 - 用户要求提交时，首次适配最多落下三个提交：适配本身、全量格式化、把格式化提交写进 `.git-blame-ignore-revs`。
@@ -80,7 +80,7 @@ flowchart TD
 
 - **用 skill 取代模板仓库**：模板仓库靠 git `template` remote 合并来同步，派生项目改过的文件每次都要三方合并，而且只适用于从模板创建出来的仓库。skill 对任意仓库按资产逐项比对，重跑就能补齐差异，不需要共享 git 历史。
 - **不迁旧工作流**：旧模板的 `tools/worktree.py`、`task-start`/`task-finish` 和 `.tasks/` 链接由全局 worktree-task skill 取代；在目标仓库里遇到时提议删除。
-- **不建 CLAUDE.md**：Claude Code 只在工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 时才读 AGENTS.md（2026-12-16 查阅 <https://code.claude.com/docs/en/memory>）。不建 CLAUDE.md，三个工具就读同一份规则。代价是谁新建一个 CLAUDE.md，Claude Code 就看不到 AGENTS.md 了，所以目标仓库的 AGENTS.md「约束」里写明了这一点。
+- **不建 CLAUDE.md**：Claude Code 只在工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 时才读 AGENTS.md（2026-12-16 查阅 <https://code.claude.com/docs/en/memory>）。不建 CLAUDE.md，三个工具就读同一份规则。代价是谁新建一个 CLAUDE.md，Claude Code 就看不到 AGENTS.md 了，所以目标仓库的 AGENTS.md「约束」里写明了这一点。上级目录（工作区）已有 CLAUDE.md 时不删仓库里只含 `@AGENTS.md` 的 CLAUDE.md：此时 Claude Code 只读 CLAUDE.md，靠这个导入才读到 AGENTS.md（同一页文档，2026-12-17 查阅）。
 - **钉死钩子版本**：格式化结果同时取决于配置和工具版本，只有钉死版本，多人、多台机器和重跑才得到一样的结果。
 - **markdownlint 全部设为 warning 并带 `--fix`**：能修的自动修掉，修不了的只提示，免得中文文档里的误报拦住提交。
 - **`.ruff.toml` 的 target-version 钉在 py310**：自动修复会按目标版本改写代码；取 Ubuntu 22.04 LTS 自带的 3.10，改出来的代码在旧环境上也能跑。
