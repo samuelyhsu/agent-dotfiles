@@ -23,7 +23,7 @@ Otherwise code docs at the definitions carry it. When a case is borderline, ask 
 
 Write in the language of the repo's existing docs, else Simplified Chinese. Name modules, files, types and functions so readers can symbol-search them; link to tests and other docs, never to code lines, since those links go stale.
 
-Front matter lists the code the doc describes, as repo-relative paths or globs; audits compare against it:
+Front matter lists the code the doc describes, as repo-relative paths or globs, one per line. Audits compare against it, and the worktree-task merge refuses a branch that changes this code but not the doc, so list the code that carries the behaviour, not everything it touches:
 
 ```yaml
 ---
@@ -38,20 +38,19 @@ code:
 4. **Invariants and edge cases**: each a rule that must hold, followed by the test that guards it; mark an invariant with no such test `unguarded`.
 5. **Configuration**: the parameters that change its behaviour, with units and safe ranges; link where they are defined rather than copying defaults.
 6. **Limits**: what it does not handle, and why.
-7. **To-do**: work planned for this feature but not done yet, in the format the global instructions give for to-dos; what will not be done stays in Limits. Leave the section out when there is none.
-8. **Decisions**: one line per ADR in force that shapes this feature, linking to `docs/adr/`.
+7. **Decisions**: one line per ADR in force that shapes this feature, linking to `docs/adr/`, then the smaller choices, each with its reason.
 
-The rest lives elsewhere: system-wide structure in ARCHITECTURE.md, the reasoning behind a choice in its ADR, per-function behaviour in code docs, build steps in the README, task progress in task files.
+The rest lives elsewhere: work not built yet in `docs/todo/`, system-wide structure in ARCHITECTURE.md, the reasoning behind a choice in its ADR, per-function behaviour in code docs, build steps in the README, task progress in task files.
 
 ## Write
 
 1. **Survey** the code under the feature, its tests, ARCHITECTURE.md, the ADRs and the commits that shaped it; trace every entry point to every output. Done when each section of the shape can be filled from code you read.
 2. **Draft** `docs/features/<feature>.md` in the shape above. Every claim traces to code or tests you read.
-3. **Decisions**: list the choices the feature embodies, each with its evidence, as ADR candidates; give a rationale only where code, docs or commit messages state one, and mark any rationale you infer as inferred.
+3. **Decisions**: list the choices the feature embodies, each with its evidence, and mark those that meet the global instructions' ADR criteria as ADR candidates; give a rationale only where code, docs or commit messages state one, and mark any rationale you infer as inferred.
 4. **Recall check**: stop and, before I open the draft, ask me to write in a few lines what the feature does and what must never break. Done when I answer or say skip.
 5. **Hand over** the draft's path; where my account and the draft disagree, each marked as my gap or the draft's error; a file:line evidence list for its claims (in your reply, outside the doc); the ADR candidates; the `unguarded` invariants; and the questions only I can answer.
-6. **Land**, after I confirm: write the ADRs (a retroactive ADR says it documents an existing decision) and link the doc from its module in ARCHITECTURE.md's codemap, creating ARCHITECTURE.md with the architecture-doc skill first if the repo has none.
+6. **Land**, after I confirm: write the ADRs (a retroactive ADR says it documents an existing decision), put the doc in its row of `docs/features/README.md`, and link it from its module in ARCHITECTURE.md's codemap, creating ARCHITECTURE.md with the architecture-doc skill first if the repo has none.
 
 ## Audit
 
-Check every claim of the doc against the current code and tests: every `code:` path still exists, every guarding test still exists and still asserts its invariant, no To-do item is already done, and no entry point or behaviour under those paths is missing from the doc. Report each stale, wrong or missing claim with its evidence and the edit you propose; apply after I confirm. Done when every section has been checked, not sampled.
+Check every claim of the doc against the current code and tests: every `code:` path still exists, every guarding test still exists and still asserts its invariant, nothing unbuilt is described as existing, and no entry point or behaviour under those paths is missing from the doc. Report each stale, wrong or missing claim with its evidence and the edit you propose; apply after I confirm. Done when every section has been checked, not sampled.
