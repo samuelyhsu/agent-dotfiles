@@ -8,7 +8,7 @@ The rules file for Codex, Antigravity and Claude Code alike, loaded on every tur
 2. **完成标准**: the exact commands that decide a change is done, per platform: build, test, and each applied pack's slow check (packs.md); plus the doc and changelog duties the repo has.
 3. **改动放哪里**: where each kind of change goes (modules, tests, scripts, dependencies, config), and conventions the layout does not show.
 4. **约束**: the base asset's bullets, then the repo's own constraints the code does not make obvious.
-5. **按需阅读**: one line per doc an agent reads only for some tasks, saying when. Leave the section out when there is none.
+5. **按需阅读**: the base asset's pointers, then one line per other doc an agent reads only for some tasks, saying when: GLOSSARY.md and each guide in `docs/guides/` among them. A pointer goes in only with the file it points at.
 
 Draft from the README, CI configs, build manifests, directory layout, an existing AGENTS.md or CLAUDE.md, and CONTRIBUTING. Every statement is a fact the repo shows or the user gave: ask the user for the rest, and write no placeholder.
 
@@ -21,6 +21,47 @@ Merge the base asset's and the applied packs' README sections into the repo's RE
 - The `git config blame.ignoreRevsFile` line goes in only with the commit that creates `.git-blame-ignore-revs`: pointing git at a missing file breaks `git blame`.
 - With project skills, add to 首次准备: on Windows, turn on Developer Mode (or get the symlink privilege) and run `git config --global core.symlinks true` before cloning, because `.claude/skills` is a symlink that otherwise checks out as a text file holding its target path; a clone made without them recovers with `git config --unset core.symlinks` then `git checkout -- .claude/skills`.
 - A repo with no README gets a minimal one: a title, the user's one-sentence description, then these sections.
+
+## Docs
+
+The global instructions' Documentation section says what each place holds. Setup puts every existing doc in its place, then fills what is missing.
+
+### Move
+
+Classify every Markdown file under `docs/`, and any elsewhere that plays the same part, by what it tells its reader:
+
+| It tells the reader | Goes to |
+| --- | --- |
+| how the whole system fits together | `ARCHITECTURE.md` |
+| how one feature, format or algorithm works now, even when mixed with its original plan | `docs/features/`, plus a to-do item to split out the plan |
+| how to build, test, release, debug or maintain | `docs/guides/` |
+| what is not built yet, and the research behind it; a to-do list such as `docs/TODO.md`; a To-do section of a feature doc | `docs/todo/` |
+| why one option was chosen over others | `docs/adr/` when it meets the ADR criteria, else the feature doc's 决策 section |
+| what a term means | `GLOSSARY.md` |
+
+- Show the whole old-to-new table in the change list: the user corrects it there.
+- `git mv` each file, then fix every reference to its old path, code comments, configs and scripts included, until `git grep` finds none. The text and the section numbers stay as they are, because code comments cite them.
+- Give every moved feature doc, and an ARCHITECTURE.md without one, its `code:` front matter, per the feature-doc and architecture-doc skills.
+- A rule of the repo that contradicts this layout (no `docs/adr/`, decisions kept elsewhere) is an item: rewrite it.
+- To-dos live in `docs/todo/` only. Where the repo's docs name an issue tracker for them, removing those docs and sections is an item, and so is copying each open issue into `docs/todo/`; closing the issues is the user's to do.
+
+### Skeleton
+
+Fill each file with what the code and the user have settled. Index files come from the base assets.
+
+| File | Filled with |
+| --- | --- |
+| `ARCHITECTURE.md` | the architecture-doc skill's Write steps, its stop included; what it hands over fills the rows below |
+| `docs/features/README.md` | a row for every feature that meets the feature-doc skill's criteria, with its doc or 缺 |
+| `docs/adr/README.md` | a row for every ADR, and for every candidate, marked 候选, until the user confirms or drops it |
+| `docs/todo/README.md` | an item for every missing feature doc, and everything the move sent here |
+| `GLOSSARY.md` | the project-specific terms the code and docs use, defined per the domain-modeling skill; ask the user about every term whose meaning the repo leaves open |
+
+Writing the missing feature docs is later work, one at a time with the feature-doc skill, because each needs the user's review.
+
+A repo with no code yet gets the three indexes, and of the rest only what the user has settled; `docs/todo/README.md` then starts with writing ARCHITECTURE.md once the first modules exist.
+
+On an adapted repo, check only that each file exists, that every doc in `docs/features/`, `docs/adr/` and `docs/todo/` has its row and every row its file, and that every feature doc and ARCHITECTURE.md has `code:` front matter. Whether the content is still true is for the two doc skills' Audit.
 
 ## tools/worktree_config.py
 
