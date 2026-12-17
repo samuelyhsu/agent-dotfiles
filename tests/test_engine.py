@@ -188,7 +188,7 @@ class EngineTest(unittest.TestCase):
         ctx = self.ctx("windows", LOCALAPPDATA=str(lad))
         self.assertEqual(self.sync(ctx), 0)
         claude = (self.home / ".claude" / "CLAUDE.md").read_text("utf-8")
-        self.assertIn(f"pwsh -NoProfile -File {(lad / 'agent-governor' / 'perfrun.ps1').as_posix()} --", claude)
+        self.assertIn(f"pwsh -NoProfile -File \"{(lad / 'agent-governor' / 'perfrun.ps1').as_posix()}\" --", claude)
         self.assertIn("pinned to P-cores 0-11;", claude)
         self.assertEqual(json.loads((lad / "agent-governor" / "perfrun.json").read_text("utf-8")), {"cores": "0-11"})
         self.assertTrue((self.home / ".claude" / "hooks" / "notify.ps1").read_bytes().startswith(b"\xef\xbb\xbf"))

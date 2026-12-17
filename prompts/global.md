@@ -35,7 +35,7 @@
 <!-- @if os=windows -->
 ## Machine load
 
-- Agent processes run at BelowNormal priority (agent-governor); run performance or timing measurements through `pwsh -NoProfile -File {{perfrun}} -- <command> [args]` (Normal priority, pinned to {{perf_core_kind}} {{perf_cores}}; add `-Isolate` before `--` for strict A/B timing).
+- Agent processes run at BelowNormal priority (agent-governor); run performance or timing measurements through `pwsh -NoProfile -File "{{perfrun}}" -- <command> [args]` (Normal priority, pinned to {{perf_core_kind}} {{perf_cores}}; add `-Isolate` before `--` for strict A/B timing).
 
 <!-- @end -->
 ## Documentation

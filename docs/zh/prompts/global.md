@@ -37,7 +37,7 @@
 <!-- @if os=windows -->
 ## 机器负载
 
-- Agent 进程以 BelowNormal 优先级运行（agent-governor）；性能或计时测量要通过 `pwsh -NoProfile -File {{perfrun}} -- <command> [args]` 运行（Normal 优先级，绑定到 {{perf_core_kind}} {{perf_cores}}；需要严格 A/B 计时时在 `--` 前加 `-Isolate`）。
+- Agent 进程以 BelowNormal 优先级运行（agent-governor）；性能或计时测量要通过 `pwsh -NoProfile -File "{{perfrun}}" -- <command> [args]` 运行（Normal 优先级，绑定到 {{perf_core_kind}} {{perf_cores}}；需要严格 A/B 计时时在 `--` 前加 `-Isolate`）。
 
 <!-- @end -->
 
