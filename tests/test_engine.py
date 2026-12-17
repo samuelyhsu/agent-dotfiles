@@ -10,6 +10,7 @@ from aimgr.context import Context
 from aimgr.engine import _aliases, _same_target, run
 from aimgr.items import FileItem, KeysItem, TreeItem, flatten
 from aimgr.machine import machine_values
+from aimgr.targets import _config
 
 import tomli  # 要排在 aimgr 之后：导入 aimgr 时才把 vendor/ 加进 sys.path
 
@@ -225,6 +226,14 @@ class EngineTest(unittest.TestCase):
             state.write_text(text, encoding="utf-8")
             with self.assertRaisesRegex(SystemExit, "state.json: not a version 1 state file"):
                 self.sync()
+
+    def test_overlay_may_replace_a_value_that_needs_another_os(self):
+        repo = self.tmp / "repo"
+        (repo / "config" / "claude").mkdir(parents=True)
+        (repo / "config" / "claude" / "settings.json").write_text('{"x": "{{perfrun}}", "y": 1}', encoding="utf-8")
+        (repo / "config" / "claude" / "settings.linux.json").write_text('{"x": "plain"}', encoding="utf-8")
+        ctx = Context(repo=repo, home=self.home, os="linux", env={}, local_dir=self.tmp / "local", system=False)
+        self.assertEqual(_config(ctx, "claude", "settings.json", {}), {("x",): "plain", ("y",): 1})
 
     def test_unchanged_state_is_not_rewritten(self):
         self.sync()

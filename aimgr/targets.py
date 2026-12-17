@@ -64,10 +64,13 @@ def _config(ctx: Context, tool: str, name: str, variables: dict[str, str]) -> di
     """config/<tool>/<name> 加上可选的 OS 叠加文件 <stem>.<os><suffix>，深度合并后展开成叶子键。"""
     base = ctx.repo / "config" / tool / name
     data = _parse(base)
+    where = f"config/{tool}/{name}"
     overlay = base.with_name(f"{base.stem}.{ctx.os}{base.suffix}")
     if overlay.is_file():
         _merge(data, _parse(overlay))
-    return flatten(_substitute_all(data, variables, f"config/{tool}/{name}"))
+        where += f" or {overlay.name}"
+    # 合并之后才替换：被叠加文件覆盖掉的基础值可能引用只在某些 OS 上才有的变量
+    return flatten(_substitute_all(data, variables, where))
 
 
 def _skills(ctx: Context, tool: str, target_dir: Path) -> list[Item]:
