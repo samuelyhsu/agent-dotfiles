@@ -84,6 +84,7 @@ flowchart TD
 - **钉死钩子版本**：格式化结果同时取决于配置和工具版本，只有钉死版本，多人、多台机器和重跑才得到一样的结果。
 - **markdownlint 全部设为 warning 并带 `--fix`**：能修的自动修掉，修不了的只提示，免得中文文档里的误报拦住提交。
 - **`.ruff.toml` 的 target-version 钉在 py310**：自动修复会按目标版本改写代码；取 Ubuntu 22.04 LTS 自带的 3.10，改出来的代码在旧环境上也能跑。
+- **python 包的 `.gitignore` 不列 `/.ruff_cache/`**：ruff 建缓存目录时会在里面放一个忽略全部内容的 `.gitignore`（2026-12-16 本机实测）。
 - **`.claude/skills` 整个链接到 `.agents/skills`**：Codex 和 Antigravity 读 `.agents/skills/`，Claude Code 只读 `.claude/skills/`。整个目录链接过去，新增 skill 时不用再维护链接；不链接整个 `.claude/`，因为 `claude --worktree` 拒绝在 `.claude` 是符号链接的仓库里建工作树。
 - **项目 skill 目录只在仓库已有项目 skill 时才建**：符号链接在 Windows 上要求开发者模式和 `core.symlinks=true`，没有 skill 的仓库不必承担这个前提（推断）。
 - **会话中不跑格式化，交给提交钩子**：中途格式化会让磁盘内容与 agent 上下文里的文本对不上，后续编辑匹配失败；`ruff-check --fix` 还会删掉刚写、下一步才用到的 import。
