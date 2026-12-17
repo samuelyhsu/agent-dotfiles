@@ -46,4 +46,4 @@ Every hook `rev` and tool version in the assets was checked against the hook rep
 
 ## powershell
 
-- The hook runs `tools/pre-commit/psscriptanalyzer.ps1`, an asset the skill owns whole, like a style file. It pins the PSScriptAnalyzer version and writes formatted files back with their original BOM: Windows PowerShell 5.1 reads a UTF-8 file without BOM in the system code page.
+- The hook runs `tools/pre-commit/psscriptanalyzer.ps1`, an asset the skill owns whole, like a style file. It pins the PSScriptAnalyzer version and writes formatted files back with their original BOM: Windows PowerShell 5.1 reads a UTF-8 file without BOM in the system code page. A file that is not UTF-8 (UTF-16, or a code page such as GBK) fails the hook unchanged: writing it back as UTF-8 would lose characters or change its encoding, so converting it is the user's call.

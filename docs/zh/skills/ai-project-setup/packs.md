@@ -48,4 +48,4 @@
 
 ## powershell
 
-- 钩子运行 `tools/pre-commit/psscriptanalyzer.ps1`，这个资产像风格文件一样整份归 skill 所有。它钉住 PSScriptAnalyzer 的版本，写回格式化后的文件时保留原来的 BOM：Windows PowerShell 5.1 会把没有 BOM 的 UTF-8 文件按系统代码页读。
+- 钩子运行 `tools/pre-commit/psscriptanalyzer.ps1`，这个资产像风格文件一样整份归 skill 所有。它钉住 PSScriptAnalyzer 的版本，写回格式化后的文件时保留原来的 BOM：Windows PowerShell 5.1 会把没有 BOM 的 UTF-8 文件按系统代码页读。不是 UTF-8 的文件（UTF-16，或 GBK 之类的代码页）让钩子失败、文件不动：按 UTF-8 写回会丢字或改掉编码，要不要转换由用户决定。
