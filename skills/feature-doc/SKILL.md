@@ -38,7 +38,8 @@ code:
 4. **Invariants and edge cases**: each a rule that must hold, followed by the test that guards it; mark an invariant with no such test `unguarded`.
 5. **Configuration**: the parameters that change its behaviour, with units and safe ranges; link where they are defined rather than copying defaults.
 6. **Limits**: what it does not handle, and why.
-7. **Decisions**: one line per ADR in force that shapes this feature, linking to `docs/adr/`.
+7. **To-do**: work planned for this feature but not done yet, in the format the global instructions give for to-dos; what will not be done stays in Limits. Leave the section out when there is none.
+8. **Decisions**: one line per ADR in force that shapes this feature, linking to `docs/adr/`.
 
 The rest lives elsewhere: system-wide structure in ARCHITECTURE.md, the reasoning behind a choice in its ADR, per-function behaviour in code docs, build steps in the README, task progress in task files.
 
@@ -53,4 +54,4 @@ The rest lives elsewhere: system-wide structure in ARCHITECTURE.md, the reasonin
 
 ## Audit
 
-Check every claim of the doc against the current code and tests: every `code:` path still exists, every guarding test still exists and still asserts its invariant, and no entry point or behaviour under those paths is missing from the doc. Report each stale, wrong or missing claim with its evidence and the edit you propose; apply after I confirm. Done when every section has been checked, not sampled.
+Check every claim of the doc against the current code and tests: every `code:` path still exists, every guarding test still exists and still asserts its invariant, no To-do item is already done, and no entry point or behaviour under those paths is missing from the doc. Report each stale, wrong or missing claim with its evidence and the edit you propose; apply after I confirm. Done when every section has been checked, not sampled.
