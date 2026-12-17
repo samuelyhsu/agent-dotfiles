@@ -13,15 +13,16 @@ code:
 
 - 规则只有 AGENTS.md 一份，没有 CLAUDE.md；仅当本机上仓库的上级目录有 CLAUDE.md 时，留一个只含 `@AGENTS.md` 的 CLAUDE.md。
 - 有 `.pre-commit-config.yaml`，钩子已装进 `.git/hooks/`；`.editorconfig`、`.gitattributes`、`.markdownlint.jsonc` 和 `.vscode/` 保证保存时的格式与提交时一致。
+- 文档按固定布局放：`ARCHITECTURE.md`、`GLOSSARY.md`、`docs/features/`、`docs/adr/`、`docs/todo/`，需要时有 `docs/guides/`；适配时依据代码填实，没有文档的关键特性在 `docs/features/README.md` 里标「缺」。已有文档搬进这套布局。
 - 有构建、测试或慢检查时，有 `tools/worktree_config.py`，worktree-task 合入时会跑它定义的检查。`.gitignore` 忽略 `/scratch/`。
-- 用户要求提交时，首次适配最多落下三个提交：适配本身、全量格式化、把格式化提交写进 `.git-blame-ignore-revs`。
+- 用户要求提交时，首次适配最多落下五个提交：适配本身、全量格式化、把格式化提交写进 `.git-blame-ignore-revs`、文档迁移、文档骨架。
 
 操作步骤和规则以随 skill 部署的 [SKILL.md](../../skills/ai-project-setup/SKILL.md)、[reference.md](../../skills/ai-project-setup/reference.md)、[packs.md](../../skills/ai-project-setup/packs.md) 为准，只在那里写全。本文写维护时才需要的内容：设计理由、不变式、限制，以及升级资产版本的步骤。
 
 ## 入口与关键符号
 
-- `SKILL.md`：资产的命名和应用规则（风格文件、混合文件、条目的定义），以及 Preflight 到 Report 的九个步骤。
-- `reference.md`：AGENTS.md 与 CLAUDE.md、README、`tools/worktree_config.py`、项目 skill 目录，以及旧模板遗留部件的处理方法。
+- `SKILL.md`：资产的命名和应用规则（风格文件、混合文件、条目的定义），以及 Preflight 到 Report 的十个步骤。
+- `reference.md`：AGENTS.md 与 CLAUDE.md、README、文档的迁移与骨架、`tools/worktree_config.py`、项目 skill 目录，以及旧模板遗留部件的处理方法。
 - `packs.md`：语言包表（适用条件、提交钩子、慢检查、是否在真实仓库验证过）和各包的项目值与注意事项。
 - `assets/base/`：每个仓库都要的资产。`assets/packs/<pack>/`：各语言包的资产片段。
 
@@ -29,16 +30,17 @@ code:
 
 ```mermaid
 flowchart TD
-    pre["工作区干净"] --> survey["探测语言、各资产目标的状态、要替换的格式化配置、遗留部件、CLAUDE.md、项目 skill、构建与测试命令"]
+    pre["工作区干净"] --> survey["探测语言、各资产目标的状态、要替换的格式化配置、遗留部件、CLAUDE.md、项目 skill、已有文档的去处、构建与测试命令"]
     survey --> list["列清单：每项写做什么、为什么、副作用"]
     list -->|清单为空| done["仓库已是最新"]
     list --> pick["停下，用户挑选"]
     pick --> apply["应用：风格文件整份覆盖，混合文件逐条合并，起草 AGENTS.md 与 worktree_config.py"]
-    apply --> install["pre-commit install"]
+    apply --> install["pre-commit install --allow-missing-config"]
     install -->|用户要求提交| commits["提交适配 → pre-commit run --all-files 的改动单独提交 → SHA 记入 .git-blame-ignore-revs"]
-    install --> verify["验证：完成标准、全量 pre-commit 无改动、钩子已装、重新探测无差异"]
-    commits --> verify
-    verify --> report["报告；没有 ARCHITECTURE.md 时建议运行 architecture-doc"]
+    install --> docs["文档：先迁移，再用 architecture-doc 等 skill 填实骨架"]
+    docs --> verify["验证：完成标准、全量 pre-commit 无改动、钩子已装、重新探测无差异"]
+    commits --> docs
+    verify --> report["报告，列出没有文档的特性、ADR 候选和待定术语"]
 ```
 
 重跑走同一条流程。目标仓库不留版本标记，每次都拿仓库与当前资产逐项比对。
@@ -82,9 +84,16 @@ flowchart TD
 - **用 skill 取代模板仓库**：模板仓库靠 git `template` remote 合并来同步，派生项目改过的文件每次都要三方合并，而且只适用于从模板创建出来的仓库。skill 对任意仓库按资产逐项比对，重跑就能补齐差异，不需要共享 git 历史。
 - **不迁旧工作流**：旧模板的 `tools/worktree.py`、`task-start`/`task-finish` 和 `.tasks/` 链接由全局 worktree-task skill 取代；在目标仓库里遇到时提议删除。
 - **不建 CLAUDE.md**：Claude Code 只在工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 时才读 AGENTS.md（2026-12-16 查阅 <https://code.claude.com/docs/en/memory>）。不建 CLAUDE.md，三个工具就读同一份规则。代价是谁新建一个 CLAUDE.md，Claude Code 就看不到 AGENTS.md 了，所以目标仓库的 AGENTS.md「约束」里写明了这一点。上级目录（工作区）已有 CLAUDE.md 时不删仓库里只含 `@AGENTS.md` 的 CLAUDE.md：此时 Claude Code 只读 CLAUDE.md，靠这个导入才读到 AGENTS.md（同一页文档，2026-12-17 查阅）。
+- **骨架一次建全，并用勘察结果填实**：只放标题和说明的空文件会长期空着，agent 也会读到没有信息的文件；填实后当天就能靠它把控项目。缺的特性文档不在适配时写完，一次审不过来，记进待办逐篇写。
+- **文档规则不写进目标仓库**：布局和工作流的规则只在全局提示词和各 skill 里，目标仓库只放文档本身和 AGENTS.md 里的指针，免得每个仓库一份副本、改规则时逐个重跑。
+- **旧文档搬进新布局，不原地保留**：新文档按全局规则写进 `docs/features/`，旧文档留在外面就长期两套并存。正文和章节号不动，因为代码注释按章节号引用。
+- **文档在工具提交之后才动**：全量格式化的提交里只有格式改动，迁移提交里只有移动和引用修正，两者都好审。
+- **没做的事只放 `docs/todo/`**：方案和现状混在一起时，agent 会把没做的方案当成已有功能。
+- **源码目录不管**：各语言有自己的惯例，搬动会牵动构建脚本、import 和 git 历史；C++ 的源码结构由 project-template-cpp 负责。
 - **钉死钩子版本**：格式化结果同时取决于配置和工具版本，只有钉死版本，多人、多台机器和重跑才得到一样的结果。
 - **markdownlint 全部设为 warning 并带 `--fix`**：能修的自动修掉，修不了的只提示，免得中文文档里的误报拦住提交。
-- **`.ruff.toml` 的 target-version 钉在 py310**：自动修复会按目标版本改写代码；取 Ubuntu 22.04 LTS 自带的 3.10，改出来的代码在旧环境上也能跑。
+- **`.ruff.toml` 的 target-version 钉在 py310**：自动修复会按目标版本改写代码；取 Ubuntu 22.04 LTS 自带的 3.10，改出来的代码在旧环境上也能跑。仓库写明了自己的最低版本时用仓库的。
+- **Python 行宽由仓库保留**：2026-12-17 在 ups_location_algorithm 上预演，把它的 120 列改成 Ruff 默认的 88 会重排 27 个文件，淹没 blame，却不改善任何东西。
 - **python 包的 `.gitignore` 不列 `/.ruff_cache/`**：ruff 建缓存目录时会在里面放一个忽略全部内容的 `.gitignore`（2026-12-16 本机实测）。
 - **`.claude/skills` 整个链接到 `.agents/skills`**：Codex 和 Antigravity 读 `.agents/skills/`，Claude Code 只读 `.claude/skills/`。整个目录链接过去，新增 skill 时不用再维护链接；不链接整个 `.claude/`，因为 `claude --worktree` 拒绝在 `.claude` 是符号链接的仓库里建工作树。
 - **项目 skill 目录只在仓库已有项目 skill 时才建**：符号链接在 Windows 上要求开发者模式和 `core.symlinks=true`，没有 skill 的仓库不必承担这个前提（推断）。

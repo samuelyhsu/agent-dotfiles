@@ -56,6 +56,16 @@ CHANGELOG_RELEASED = CHANGELOG_BASE.replace(
     "## [Unreleased]\n", "## [Unreleased]\n\n## [1.1.0] - 2026-02-01\n"
 )
 
+FEATURE_DOC = """\
+---
+code:
+  - src/pos/**
+  - "tools/*.py"  # helpers
+---
+
+# Positioning
+"""
+
 # 任何改动都触发、且必定失败的合入检查
 FAILING_CHECK_CONFIG = """\
 import sys
@@ -644,6 +654,82 @@ class MergeTest(Sandbox):
 
         self.assert_exit(result, 3, f"{path}: - feature two")
         self.assert_ok(self.wt("merge", "--abort", cwd=slot))
+
+    def start_documented_task(self, files):
+        self.commit(
+            self.main,
+            "docs: add feature doc",
+            {"docs/features/pos.md": FEATURE_DOC, "src/pos/a.c": "1\n", "src/b.c": "1\n"},
+        )
+        return self.start_task(files=files)
+
+    def test_unchanged_docs_of_changed_code_refuse_the_merge(self):
+        slot = self.start_documented_task({"src/pos/deep/new.c": "2\n"})
+
+        result = self.wt("merge", "-m", "merge(a): x", cwd=slot)
+
+        self.assert_exit(result, 1, "docs/features/pos.md\n    src/pos/deep/new.c")
+        self.assertEqual(self.branch_of(slot), "feat-a")
+        self.assertFalse(self.merge_lock().exists())
+        self.commit(slot, "docs(a): x", {"docs/features/pos.md": FEATURE_DOC + "new\n"})
+        self.assert_ok(self.wt("merge", "-m", "merge(a): x", cwd=slot))
+
+    def test_moving_described_code_away_needs_its_doc_too(self):
+        slot = self.start_documented_task({"b.txt": "b\n"})
+        self.git(slot, "mv", "src/pos/a.c", "src/a.c")
+        self.git(slot, "commit", "--quiet", "-m", "refactor(a): move")
+
+        result = self.wt("merge", "-m", "merge(a): x", cwd=slot)
+
+        self.assert_exit(result, 1, "src/pos/a.c")
+
+    def test_docs_of_other_code_do_not_matter(self):
+        slot = self.start_documented_task({"src/b.c": "2\n", "tools/sub/x.py": "x\n"})
+
+        self.assert_ok(self.wt("merge", "-m", "merge(a): x", cwd=slot))
+
+    def test_reason_for_an_unchanged_doc_survives_a_pause_into_the_commit(self):
+        slot = self.start_documented_task({"src/pos/a.c": "2\n", "tools/x.py": "x\n"})
+        self.commit(self.main, "fix: main", {"src/pos/a.c": "3\n"})
+        reason = "docs/features/pos.md: pure rename: a = b"
+
+        result = self.wt(
+            "merge", "-m", "merge(a): x", "--docs-unchanged", reason, cwd=slot
+        )
+
+        self.assert_exit(result, 3, "src/pos/a.c")
+        self.git(slot, "add", "src/pos/a.c")
+        self.assert_ok(self.wt("merge", "--continue", cwd=slot))
+        message = self.git(self.main, "log", "-1", "--format=%B")
+        self.assertIn(f"\nDocs-Unchanged: {reason}", message)
+
+    def test_reason_must_name_a_doc_the_merge_lists(self):
+        slot = self.start_documented_task({"src/b.c": "2\n"})
+
+        result = self.wt(
+            "merge",
+            "-m",
+            "merge(a): x",
+            "--docs-unchanged",
+            "docs/features/pos.md: typo fix",
+            cwd=slot,
+        )
+
+        self.assert_exit(result, 1, "needs no reason")
+        self.assertFalse(self.merge_lock().exists())
+
+    def test_code_list_the_merge_cannot_read_is_an_error(self):
+        slot = self.start_task(
+            files={"docs/x.md": "---\ncode: [src/**]\n---\n", "docs/y.md": "---\ncode: E42\n---\n"}
+        )
+
+        result = self.wt("merge", "-m", "merge(a): x", cwd=slot)
+        self.assert_ok(result)
+
+        slot = self.start_task(branch="feat-b", files={"src/x.c": "1\n"})
+        result = self.wt("merge", "-m", "merge(a): x", cwd=slot)
+        self.assert_exit(result, 1, "write code: as a list")
+        self.assertIn("x.md", result.stderr)
 
     def test_a_tag_named_like_the_branch_or_main_is_ignored(self):
         old_main = self.head(self.main, "refs/heads/main")

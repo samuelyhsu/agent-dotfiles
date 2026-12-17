@@ -10,3 +10,7 @@
 - 规则都写进本文件。不新建 `CLAUDE.md`、`.claude/CLAUDE.md` 或 `CLAUDE.local.md`：有其中任何一个，Claude Code 就不再读本文件。
 
 ## 按需阅读
+
+- 改某个特性前：它在 [docs/features/](docs/features/README.md) 里的文档。
+- 要推翻现有做法前：[docs/adr/](docs/adr/README.md) 里的决策和理由。
+- 找接下来做什么、记下任务范围外的发现：[docs/todo/](docs/todo/README.md)。

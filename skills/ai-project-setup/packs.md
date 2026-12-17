@@ -19,7 +19,7 @@ Every hook `rev` and tool version in the assets was checked against the hook rep
 
 ## python
 
-- `.ruff.toml` pins `target-version = "py310"`: autofix rewrites code for the target version, and the repo's scripts must still run on the oldest Python it supports.
+- Project values in `.ruff.toml`, kept with the comments that explain them: `line-length`, when the repo sets one, because changing it rewraps most of the code; `target-version`, the oldest Python the repo's scripts must run on (`py310` when the repo names none), because autofix rewrites code for the target version.
 
 ## cpp
 

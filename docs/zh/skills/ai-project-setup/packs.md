@@ -21,7 +21,7 @@
 
 ## python
 
-- `.ruff.toml` 把 `target-version` 钉在 `"py310"`：自动修复会按目标版本改写代码，而仓库的脚本必须还能在它支持的最老 Python 上运行。
+- `.ruff.toml` 里的项目值，连同解释它们的注释一起保留：`line-length`，仓库设了就保留，因为改它会让大半代码重新折行；`target-version`，仓库脚本必须支持的最老 Python（仓库没有写明时用 `py310`），因为自动修复会按目标版本改写代码。
 
 ## cpp
 

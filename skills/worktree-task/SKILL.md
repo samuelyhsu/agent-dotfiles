@@ -7,7 +7,7 @@ description: Development tasks beyond a small change; discuss the task into a ta
 
 A **slot** is a long-lived git worktree at `<main checkout>.worktrees/<N>/`, reused task after task. A task's branch and its record share one name.
 
-A small change (one commit, finished in this session, nothing to hand over) goes straight onto `main` in the main checkout, without a record. Every other task has a record and runs in a slot, unless the user asks for the main checkout.
+A small change, as the global instructions define it, goes straight onto `main` in the main checkout, without a record. Every other task has a record and runs in a slot, unless the user asks for the main checkout.
 
 The engine lives in this skill's directory. Run it with the repo (main checkout or slot) as the working directory:
 
@@ -24,11 +24,11 @@ python <this skill's directory>/scripts/worktree.py <command>
 ## Start
 
 1. **Name** the task as soon as the discussion shows it is more than a small change: ASCII kebab-case without `/`, used as both branch and record directory. Propose one if the user gave none, and wait for confirmation.
-2. **Record** as you discuss: copy [assets/TASK.md](assets/TASK.md) to `scratch/tasks/<name>/task.md` in the current worktree, and write each goal, acceptance criterion, scope limit and decision into it once the user settles it, with the sources of the facts it rests on. Write no separate spec or plan: write-back and clean-up cover only this record.
+2. **Record** as you discuss: copy [assets/TASK.md](assets/TASK.md) to `scratch/tasks/<name>/task.md` in the current worktree, and write each goal, acceptance criterion, scope limit and decision into it once the user settles it, with the sources of the facts it rests on. Write no separate spec or plan: write-back and clean-up cover only this record. A task that starts from `docs/todo/` takes over only the goal and criteria it will meet, and links the to-do doc for the rest.
 3. **Place** the task once the discussion has settled what to do: in a slot, or in the main checkout if the user asks for it there. For the main checkout, go on at step 6.
 4. **Take** a slot from the main checkout: `worktree.py take <name>` prints the slot path. On `no idle slot`, ask the user; once they agree, run `add --force`, then `take` again. Each new slot is another full working tree with its own build and caches. On `scratch/ is not ignored`, ask the user; once they agree, add `/scratch/` to `.gitignore` in the main checkout, commit it on `main`, then `take` again.
 5. **Move** `scratch/tasks/<name>/` to the same path in the slot, then **enter** the slot. Claude Code: `EnterWorktree` with `path` set to the slot (`name` would create a different worktree). Other clients: a new session started in the slot, which reads task.md first.
-6. **Confirm**: report where the task runs, its branch and where task.md is, show the user its `目标与验收标准` (goal and acceptance criteria) and `范围与限制` (scope) sections, and write no code until the user confirms them.
+6. **Confirm**: report where the task runs, its branch and where task.md is, show the user its `目标与验收标准` (goal and acceptance criteria) and `范围与限制` (scope) sections, and write no code until the user confirms them. Then fill in its `用户确认` line: the date and what was confirmed.
 
 Done when the session works where the task runs (in a slot, on the new branch), task.md holds everything the discussion settled, and the user has confirmed the goal, acceptance criteria and scope.
 
@@ -36,11 +36,18 @@ Done when the session works where the task runs (in a slot, on the new branch), 
 
 - Commit on the task branch, or on `main` for a task in the main checkout. Releases and version bumps happen only on `main`; a task branch only adds entries under `## [Unreleased]` of the changelogs it affects.
 - Keep task.md current as you go: progress, decisions, failed attempts, and each verification result with the commit it ran against.
-- When the goal, acceptance criteria or scope must change, get the user's confirmation first, then change task.md and the code.
+- When the goal, acceptance criteria or scope must change, get the user's confirmation first, then change task.md, its `用户确认` line included, and the code.
+- At a key decision, as the global instructions define it, stop and ask; record the answer in task.md, marked as the user's.
 
 ## Finish
 
 1. **Verify** where the task runs, against task.md's acceptance criteria and the repo's completion criteria (its AGENTS.md). Record each result in task.md, with the reason for any check that did not run.
-2. **Write back** every constraint, decision with its reason, and gotcha in task.md that outlives the task, into committed docs, comments or tests per the documentation layers. Done when deleting `scratch/tasks/<name>/` loses nothing still needed.
-3. **Merge** a slot task when the user says 合入: in the slot, run `worktree.py merge -m "merge(<scope>): <what this task achieved>"`, with a scope the branch's commits use; each further `-m` adds a body paragraph. On exit 3, resolve what it printed, then `merge --continue -m "<how you resolved it>"`, or `merge --abort`.
-4. **Clean up**: delete `scratch/tasks/<name>/` after a successful merge, or once a main-checkout task's work is committed. To drop a slot task instead, ask the user first; then in the slot run `git switch --detach main` and `git branch -D <name>` so the slot is idle again, and delete the record.
+2. **Write back** every constraint, decision with its reason, and gotcha in task.md that outlives the task, into committed docs, comments or tests per the documentation layers, and delete what the task finished from `docs/todo/`. Done when deleting `scratch/tasks/<name>/` loses nothing still needed.
+3. **Report** to the user, who decides from this alone whether to merge:
+   - each acceptance criterion with its result and evidence;
+   - what behaves differently now;
+   - docs changed, and for each doc that describes changed code but stays as it is, why it still holds;
+   - key decisions the user made, and every departure from what `用户确认` covers;
+   - what was not verified, and the risks.
+4. **Merge** a slot task when the user says 合入: in the slot, run `worktree.py merge -m "merge(<scope>): <what this task achieved>" -m "<acceptance results and what was not verified>"`, with a scope the branch's commits use. A branch that changes code listed under `code:` in a doc's front matter must change that doc too, or the merge refuses before it starts; for a doc that still holds, add `--docs-unchanged "<doc>: <why it still holds>"`. On exit 3, resolve what it printed, then `merge --continue -m "<how you resolved it>"`, or `merge --abort`.
+5. **Clean up**: delete `scratch/tasks/<name>/` after a successful merge, or once a main-checkout task's work is committed. To drop a slot task instead, ask the user first; then in the slot run `git switch --detach main` and `git branch -D <name>` so the slot is idle again, and delete the record.

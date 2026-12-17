@@ -10,7 +10,7 @@ Codex、Antigravity 和 Claude Code 共用的规则文件，每轮都加载：�
 2. **完成标准**：判定一处改动完成的确切命令，按平台分：构建、测试，以及每个已应用语言包的慢检查（packs.md）；再加上仓库对文档和 changelog 的要求。
 3. **改动放哪里**：每类改动放在哪里（模块、测试、脚本、依赖、配置），以及目录结构看不出来的约定。
 4. **约束**：base 资产里的列表项，然后是仓库自己的、代码看不出来的约束。
-5. **按需阅读**：每篇只在部分任务里才读的文档一行，写明什么时候读。没有就不要这一节。
+5. **按需阅读**：base 资产里的指针，然后是其他只在部分任务里才读的文档，每篇一行，写明什么时候读，包括 GLOSSARY.md 和 `docs/guides/` 里的每篇指南。指针只和它指向的文件一起加入。
 
 依据 README、CI 配置、构建清单、目录结构、已有的 AGENTS.md 或 CLAUDE.md、CONTRIBUTING 起草。每一句都是仓库里看得到或用户给出的事实：其余的问用户，不写占位内容。
 
@@ -23,6 +23,47 @@ Codex、Antigravity 和 Claude Code 共用的规则文件，每轮都加载：�
 - `git config blame.ignoreRevsFile` 这一行只随创建 `.git-blame-ignore-revs` 的那个提交加入：让 git 指向一个不存在的文件会弄坏 `git blame`。
 - 有项目 skill 时，在「首次准备」里加上：Windows 上克隆前先开启开发者模式（或取得创建符号链接的权限），并运行 `git config --global core.symlinks true`，因为 `.claude/skills` 是符号链接，否则会检出成内容为目标路径的文本文件；没满足这两条就克隆了的，运行 `git config --unset core.symlinks`，再 `git checkout -- .claude/skills` 恢复。
 - 没有 README 的仓库建一份最小的：标题、用户给的一句话描述，然后是这些节。
+
+## 文档
+
+每个位置放什么，见全局指令的「文档」一节。适配时先让已有文档各就各位，再补上缺的。
+
+### 迁移
+
+`docs/` 下的每个 Markdown 文件，以及别处起同样作用的，按它告诉读者什么来归类：
+
+| 它告诉读者 | 放到 |
+| --- | --- |
+| 整个系统怎样组合在一起 | `ARCHITECTURE.md` |
+| 某个功能、格式或算法现在怎样工作，即使还混着当初的方案 | `docs/features/`，另记一条待办：把方案拆出去 |
+| 怎样构建、测试、发布、调试或维护 | `docs/guides/` |
+| 还没做的东西，以及支撑它的调研；`docs/TODO.md` 这样的待办清单；功能文档的待办一节 | `docs/todo/` |
+| 为什么选了某个方案 | 满足 ADR 门槛的进 `docs/adr/`，否则进功能文档的「决策」一节 |
+| 某个术语的意思 | `GLOSSARY.md` |
+
+- 在改动清单里列出完整的新旧路径对照表：用户在那里改正。
+- 逐个 `git mv`，再修正对旧路径的每处引用，包括代码注释、配置和脚本，直到 `git grep` 一处都找不到。正文和章节号保持原样，因为代码注释按章节号引用。
+- 迁移过来的每篇功能文档，以及还没有 `code:` 的 ARCHITECTURE.md，按 feature-doc 和 architecture-doc skill 补上 `code:` front matter。
+- 仓库自己的规则与这套布局矛盾时（不建 `docs/adr/`、决策写在别处），作为一项改写它。
+- 待办只放在 `docs/todo/`。仓库文档指定用某个 issue 跟踪系统时，删除那些文档和章节是一项，把每个未关闭的 issue 抄进 `docs/todo/` 也是一项；关闭 issue 由用户来做。
+
+### 骨架
+
+每个文件只填代码和用户已经定下的内容。索引文件来自 base 资产。
+
+| 文件 | 填什么 |
+| --- | --- |
+| `ARCHITECTURE.md` | 按 architecture-doc skill 的「编写」步骤写，包括它的停顿；它交付的内容用来填下面几行 |
+| `docs/features/README.md` | 满足 feature-doc skill 标准的每个功能一行，写它的文档或「缺」 |
+| `docs/adr/README.md` | 每条 ADR 一行；每个候选也一行，标「候选」，直到用户确认或放弃 |
+| `docs/todo/README.md` | 每篇缺的功能文档一项，加上迁移送到这里的全部内容 |
+| `GLOSSARY.md` | 代码和文档里用到的项目特有术语，按 domain-modeling skill 定义；仓库里看不出含义的，逐个问用户 |
+
+补写缺的功能文档是之后的工作，用 feature-doc skill 一篇一篇写，因为每篇都要用户审阅。
+
+还没有代码的仓库，只建三个索引，其余只写用户已经定下的内容；`docs/todo/README.md` 的第一项就是：有了最初的模块之后写 ARCHITECTURE.md。
+
+已适配的仓库只检查：每个文件都在；`docs/features/`、`docs/adr/`、`docs/todo/` 里每篇文档都有对应的行，每一行的文件都在；每篇功能文档和 ARCHITECTURE.md 都有 `code:` front matter。内容是否仍然正确，由两个文档 skill 的「审计」负责。
 
 ## tools/worktree_config.py
 
