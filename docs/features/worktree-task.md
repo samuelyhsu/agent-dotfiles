@@ -20,7 +20,7 @@ code:
 
 ## 入口与关键符号
 
-- `skills/worktree-task/scripts/worktree.py`：CLI 子命令 `status`、`add`、`take`、`merge`（`--continue`、`--abort`）。先找这些符号：`load_repo`、`load_project_checks`、`Check`、`Die`、`Paused`、`is_idle`、`scratch_ignored`、`acquire_lock`、`merge_lock_stale`、`process_alive`、`select_checks`、`check_environment`、`merge_finish`、`changelog_misplaced`。
+- `skills/worktree-task/scripts/worktree.py`：CLI 子命令 `status`、`add`、`take`、`merge`（`--continue`、`--abort`）。先找这些符号：`load_repo`、`load_project_checks`、`Check`、`Die`、`Paused`、`is_idle`、`scratch_ignored`、`acquire_lock`、`merge_lock_stale`、`process_alive`、`select_checks`、`check_environment`、`merge_finish`、`changelog_misplaced`、`fetch_submodule_commits`。
 - `skills/worktree-task/assets/TASK.md`：任务记录模板。
 
 ## 流程
@@ -70,7 +70,7 @@ flowchart TD
 - 暂停后合入锁仍归该槽位（Merge 第 3 步）：`test_paused_merge_keeps_its_lock`
 - `main` 只在最后一步快进，提交合并或检查失败时不动（Merge 第 5 步）：`test_failed_check_leaves_main_unchanged`
 - 改名按删除加新增计，挪出受检路径也触发检查（Merge checks）：`test_moving_a_file_out_of_a_checked_path_still_triggers_project_check`
-- 子模块（Limits）：新槽位初始化由 `test_add_initializes_submodules` 守护；`take` 复用、合并、回退与快进主检出之后的同步 `unguarded`。
+- 子模块（Limits）：新槽位初始化由 `test_add_initializes_submodules` 守护；推进 `main` 前把只在槽位里的子模块提交取到主检出，单层由 `test_unpushed_submodule_commit_reaches_the_main_checkout` 守护，嵌套子模块 `unguarded`；`take` 复用、合并、回退之后的同步 `unguarded`。
 
 ## 决策
 

@@ -663,6 +663,46 @@ class MergeTest(Sandbox):
         self.assert_ok(self.wt("merge", "--abort", cwd=slot))
         self.assertEqual(self.branch_of(slot), "feat-a")
 
+    def test_unpushed_submodule_commit_reaches_the_main_checkout(self):
+        sub = self.root / "sub"
+        sub.mkdir()
+        self.git(sub, "init", "--quiet")
+        self.commit(sub, "init", {"lib.txt": "lib\n"})
+        self.git(self.main, "submodule", "--quiet", "add", str(sub), "sub")
+        self.git(self.main, "commit", "--quiet", "-m", "chore: add sub")
+        slot = self.take("feat-a")
+        # 子模块提交只在槽位的子模块仓库里，没有推送到 sub
+        new = self.commit(slot / "sub", "feat: more", {"lib.txt": "lib 2\n"})
+        self.git(slot, "add", "sub")
+        self.git(slot, "commit", "--quiet", "-m", "feat(a): bump sub")
+
+        self.assert_ok(self.wt("merge", "-m", "merge(a): bump sub", cwd=slot))
+
+        self.assertEqual(self.head(self.main / "sub"), new)
+        self.assertEqual(self.git(self.main, "status", "--porcelain"), "")
+        self.assertNotEqual(self.head(sub), new)
+
+    def test_submodule_commit_missing_in_the_slot_comes_from_its_remote(self):
+        sub = self.root / "sub"
+        sub.mkdir()
+        self.git(sub, "init", "--quiet")
+        old_sub = self.commit(sub, "init", {"lib.txt": "lib\n"})
+        self.git(self.main, "submodule", "--quiet", "add", str(sub), "sub")
+        old = self.commit(self.main, "chore: add sub")
+        # 主检出的子模块克隆在这个提交之前，槽位里没有这个子模块
+        new_sub = self.commit(sub, "feat: more", {"lib.txt": "lib 2\n"})
+        self.git(self.main, "update-index", "--cacheinfo", f"160000,{new_sub},sub")
+        self.git(self.main, "commit", "--quiet", "-m", "chore: bump sub")
+        new = self.head(self.main)
+
+        missing = worktree.fetch_submodule_commits(
+            self.main, self.root / "nowhere", old, new
+        )
+
+        self.assertEqual(missing, [])
+        self.git(self.main / "sub", "cat-file", "-e", f"{new_sub}^{{commit}}")
+        self.assertNotEqual(old_sub, new_sub)
+
     def test_leftover_unfinished_merge_state_does_not_block(self):
         slot = self.start_task()
         partial = self.state_dir(slot).with_name("worktree-merge.new")

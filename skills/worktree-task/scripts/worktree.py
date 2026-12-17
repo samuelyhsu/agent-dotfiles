@@ -856,6 +856,13 @@ def merge_finish(repo, state, branch, main_tip):
             f"the merge commit {commit[:7]} does not join main ({main_tip[:7]})"
             f" and {branch} ({task[:7]})"
         )
+    missing = fetch_submodule_commits(repo.main, here, main_tip, commit)
+    if missing:
+        raise Die(
+            "the main checkout cannot get these submodule commits from this slot"
+            f" or the submodules' remotes: {'; '.join(missing)}. Push them, then"
+            " merge again"
+        )
 
     print(
         f"==> merge check ({', '.join(names) or 'none'}) on {commit[:7]}",
@@ -871,6 +878,44 @@ def merge_finish(repo, state, branch, main_tip):
     main_checkout_ready(repo)
     git(repo.main, "merge", "--quiet", "--ff-only", commit)
     return commit
+
+
+def gitlinks_changed(cwd, old, new):
+    """old 到 new 之间新增或改动的子模块：[(路径, 旧提交, 新提交)]，新增的旧提交为全 0。"""
+    out = []
+    fields = git(cwd, "diff", "--raw", "-z", "--no-abbrev", "--no-renames", old, new)
+    parts = fields.split("\0")
+    # -z 的格式：":旧模式 新模式 旧 SHA 新 SHA 状态" 和路径各占一段
+    for meta, path in zip(parts[0::2], parts[1::2]):
+        _old_mode, new_mode, old_sha, new_sha, _status = meta.lstrip(":").split()
+        if new_mode == "160000":
+            out.append((path, old_sha, new_sha))
+    return out
+
+
+def fetch_submodule_commits(main_dir, slot_dir, old, new):
+    """让主检出的子模块拿到 old..new 改动的子模块提交，逐层递归；返回槽位和远端都取不到的子模块路径。
+
+    槽位的子模块是独立的仓库，在槽位里提交、还没推送的子模块提交，主检出更新子模块时从远端取不到：
+    main 快进之后它会停在改过的状态，下一次合入也因主检出不干净被拒绝。所以在推进 main 之前，
+    从槽位的子模块直接取过来；取不到就停下。主检出没初始化的子模块不管，照旧由 update --init 从远端克隆。
+    """
+    missing = []
+    for path, old_sha, sha in gitlinks_changed(main_dir, old, new):
+        main_sub, slot_sub = main_dir / path, slot_dir / path
+        if not (main_sub / ".git").exists():
+            continue
+        for source in ([str(slot_sub), sha], []):
+            # 先从槽位取；槽位里也没有（解决冲突时改指了别的提交）就从子模块自己的远端取
+            if git_ok(main_sub, "cat-file", "-e", f"{sha}^{{commit}}"):
+                break
+            git_ok(main_sub, "fetch", "--quiet", "--no-tags", *source)
+        if not git_ok(main_sub, "cat-file", "-e", f"{sha}^{{commit}}"):
+            missing.append(f"{path} {sha[:7]}")
+        elif set(old_sha) != {"0"}:
+            nested = fetch_submodule_commits(main_sub, slot_sub, old_sha, sha)
+            missing += [f"{path}/{m}" for m in nested]
+    return missing
 
 
 def merge_done(repo, state, branch, main_tip, commit):

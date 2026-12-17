@@ -18,7 +18,7 @@ It also flags worktrees that are missing on disk (`git worktree prune`) and work
 2. Takes the merge lock, detaches the slot at `main`, runs `git merge --no-ff --no-commit <branch>`.
 3. **Pauses** with exit 3, keeping the work in the slot, when: files conflict; unstaged changes or untracked files remain after resolving; or lines the branch added under `## [Unreleased]` of a `CHANGELOG.md` it changed (the root one or an app's own) landed under a version `main` released after the branch started (move them back under `[Unreleased]`, then `git add`). The merge lock stays with the paused slot after the process exits, and other merges wait. `--continue` refuses when `main` moved since the merge started, or when the merge in progress is no longer this branch into that `main`: `--abort`, then merge again.
 4. Commits the merge with trailers `Merge-Check:` (the checks run) and `Conflicts:` (if any), then runs the checks against that commit.
-5. **Fails** with exit 1 when a check fails or leaves changes: `main` is unchanged, the slot is back on its branch, the lock is released.
+5. **Fails** with exit 1 when a check fails or leaves changes, or when the main checkout cannot get a submodule commit the merge needs (one committed in the slot and not pushed is fetched from the slot): `main` is unchanged, the slot is back on its branch, the lock is released.
 6. **Succeeds**: the main checkout fast-forwards `main` to the merge commit, the branch is deleted, the slot is idle.
 
 ## Merge checks
@@ -60,6 +60,6 @@ def select_project_checks(here, paths):
 - The repo needs a local `main` branch: slots branch from it and merge into it.
 - Slot paths are longer than the main checkout's by `.worktrees/<N>`: keep the main checkout's path short for toolchains with path-length limits.
 - Task records stay on this machine: a hand-over to another machine copies `scratch/tasks/<name>/` by hand.
-- New slots initialize submodules; `take` and `merge` keep them in step.
+- New slots initialize submodules; `take` and `merge` keep them in step. A submodule the main checkout has not initialized is cloned from its remote after the merge, so its new commits must be pushed first.
 - `take`, `add` and `merge` write outside the working directory (the slots directory beside the repo, the git directory), so a sandboxed client may need approval to run them (inferred, not tested).
 - Claude Code (observed 2026-12-15, 2.1.346, headless): entering a slot with `EnterWorktree` `path` from the main checkout asks for confirmation. A session already inside a worktree can switch only to worktrees under `.claude/worktrees/`, so moving to another slot takes a new session started there.
