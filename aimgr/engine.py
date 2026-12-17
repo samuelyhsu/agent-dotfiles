@@ -14,6 +14,7 @@ from . import windows
 from .context import Context
 from .items import Item, Plan, decode_baseline, encode_baseline, removal_item, state_key, write_atomic
 from .machine import machine_values
+from .prereqs import missing_prereqs
 from .targets import desired_items, governor_script, variables
 
 STATE_VERSION = 1
@@ -120,6 +121,9 @@ def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = pri
 
     for tool, note in skipped.items():
         out(f"skip    {tool}: {note}")
+    if ctx.system:
+        for line in missing_prereqs(ctx):
+            out(line)
     changes = [(item, plan) for item, plan in plans if plan.action != "ok"]
     for item, plan in changes:
         out(f"{plan.action:<7} {item.tool:<12} {_display(ctx, item.target)}{'  [modified outside repo]' if plan.drift else ''}")

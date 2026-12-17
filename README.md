@@ -36,6 +36,8 @@ python sync.py --force     # 覆盖在仓库外被改过的目标
 - `machine/windows/vsrun.py` 复制到 `%LOCALAPPDATA%\agent-tools\`。`python vsrun.py <命令> [参数...]` 在 Visual Studio 的 x64 编译环境里运行一条命令。
 - `machine/windows/claude-hooks/notify.ps1` 复制到 `~/.claude/hooks/`。它依赖 VS Code 用户设置 `"window.title": "${rootName}"`，缺少这项设置时同步会给出警告，但不会代为修改。
 
+每次同步还会检查本机是否具备 [aimgr/prereqs.py](aimgr/prereqs.py) 列出的条件（如 `pdftoppm`），缺了只打印安装命令，不代为安装。
+
 ## 差异怎么写
 
 **提示词**：`prompts/global.md` 只有一份，差异用独占一行的条件块包住，例如：

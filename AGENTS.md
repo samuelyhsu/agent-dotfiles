@@ -10,6 +10,7 @@
 | 自写 skill | `skills/<name>/`；frontmatter 必须同时有 `name`（等于目录名）和 `description`，三个工具才都认 |
 | worktree 任务（槽位引擎、任务流程） | `skills/worktree-task/`；改之前读 [docs/features/worktree-task.md](docs/features/worktree-task.md) |
 | 仓库的 AI 工作流适配（规则入口、格式门禁、合入检查、语言包） | `skills/ai-project-setup/`；改之前读 [docs/features/ai-project-setup.md](docs/features/ai-project-setup.md) |
+| 每台机器都该具备的条件 | `aimgr/prereqs.py`，只检查和提示，不安装 |
 | 工具偏好配置 | `config/<tool>/<file>`，OS 专属部分放 `<stem>.<os><suffix>` 叠加文件；它是显式管理清单（含义见 README「差异怎么写」），加键前先征得用户同意 |
 | Windows 本机机制（agent-governor、vsrun、notify hook） | `machine/windows/` |
 | 新工具、新目标路径、新模板变量 | `aimgr/targets.py` |
