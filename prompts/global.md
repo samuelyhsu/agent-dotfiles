@@ -2,7 +2,7 @@
 
 ## Language
 
-- Always Simplified Chinese: chat replies, docs, comments and docstrings, changelogs, commit subject descriptions and bodies. Only where a repo's own instructions name another language does what you write into that repo follow them; chat replies stay in Simplified Chinese.
+- Chat replies are always in Simplified Chinese. Everything else defaults to Simplified Chinese (unless the repo's own instructions name another language): docs, comments, docstrings, changelogs, commit subject descriptions and bodies, etc.
 
 ## How to answer
 
