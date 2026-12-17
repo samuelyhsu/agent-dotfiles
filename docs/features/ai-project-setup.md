@@ -45,13 +45,13 @@ flowchart TD
 
 ## 不变式与边界情况
 
-- skill 目录必须有 SKILL.md：部署测试 `test_fresh_deploy_then_idempotent` 对 `skills/` 下每个目录检查三个工具里都部署出了 SKILL.md。
-- 资产路径去掉首段开头的点（`assets/base/gitignore` 对应 `.gitignore`）。`.gitignore`、`.gitattributes`、`.editorconfig`、`.markdownlint.jsonc` 这类文件放在仓库子目录里也会对所在目录生效；保留点号的话，它们会改变本仓库里 `assets/` 下文件的忽略、换行、编辑器和 lint 行为。`unguarded`
+- skill 目录必须有 SKILL.md：部署测试 `test_fresh_deploy_then_idempotent` 对 `skills/` 下每个目录检查三个工具里都部署出了 SKILL.md；frontmatter 的 `name` 等于目录名、`description` 非空由 `test_frontmatter_name_matches_the_directory` 检查。
+- 资产路径去掉首段开头的点（`assets/base/gitignore` 对应 `.gitignore`）。`.gitignore`、`.gitattributes`、`.editorconfig`、`.markdownlint.jsonc` 这类文件放在仓库子目录里也会对所在目录生效；保留点号的话，它们会改变本仓库里 `assets/` 下文件的忽略、换行、编辑器和 lint 行为。`test_asset_paths_drop_the_leading_dot`
 - 每个钩子对应一个编辑器格式化器：同一语言的 pre-commit 片段、`vscode/settings.json`、`vscode/extensions.json`，以及 README 片段里的对齐行，要一起改。`unguarded`
 - 每类文件只交给一个格式化器：prettier 只管 JSON/YAML，Markdown 归 markdownlint，JS/TS/CSS 归 Biome（`biome.jsonc` 关掉了 JSON），clang-format 限定为 `types_or: [c, c++]`，ruff-format 限定为 `types_or: [python, pyi]`。`unguarded`
-- `biome.jsonc` 里 `$schema` 的版本等于 Biome 钩子的 `rev`。`unguarded`
-- 带 `--fix` 的 ruff-check 排在 ruff-format 之前：自动修复后的代码还要再格式化。`unguarded`
-- 批处理文件（`.bat`、`.cmd`，扩展名不分大小写：Windows 上 git 按 `core.ignorecase` 匹配属性）是 CRLF：`gitattributes` 设 `eol=crlf`，`editorconfig` 设 `end_of_line = crlf`，`mixed-line-ending --fix=lf` 排除它们；少一处，保存或提交时就会被改回 LF。`unguarded`
+- `biome.jsonc` 里 `$schema` 的版本等于 Biome 钩子的 `rev`。`test_biome_schema_moves_with_the_hook`
+- 带 `--fix` 的 ruff-check 排在 ruff-format 之前：自动修复后的代码还要再格式化。`test_ruff_fixes_before_it_formats`
+- 批处理文件（`.bat`、`.cmd`，扩展名不分大小写：Windows 上 git 按 `core.ignorecase` 匹配属性）是 CRLF：`gitattributes` 设 `eol=crlf`，`editorconfig` 设 `end_of_line = crlf`，`mixed-line-ending --fix=lf` 排除它们；少一处，保存或提交时就会被改回 LF。`test_batch_files_stay_crlf`
 
 ## 配置
 
