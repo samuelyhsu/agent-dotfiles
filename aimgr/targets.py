@@ -7,9 +7,10 @@ Antigravity 的 IDE 只读 ~/.gemini/config/skills，App 也优先读它。
 from __future__ import annotations
 
 import json
-import tomllib
 from pathlib import Path
 from typing import Any
+
+import tomli
 
 from .context import Context
 from .items import FileItem, Item, KeysItem, TreeItem, flatten
@@ -38,7 +39,7 @@ def _prompt(ctx: Context, tool: str, variables: dict[str, str]) -> bytes:
 
 def _parse(path: Path) -> dict[str, Any]:
     text = path.read_text("utf-8")
-    return tomllib.loads(text) if path.suffix == ".toml" else json.loads(text)
+    return tomli.loads(text) if path.suffix == ".toml" else json.loads(text)
 
 
 def _merge(base: dict[str, Any], overlay: dict[str, Any]) -> None:

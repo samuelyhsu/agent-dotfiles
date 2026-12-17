@@ -14,11 +14,11 @@ import shutil
 import stat
 import sys
 import tempfile
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+import tomli
 import tomlkit
 
 _IGNORED_NAMES = {"__pycache__", ".DS_Store"}
@@ -196,7 +196,7 @@ class KeysItem:
             return None
         text = self.target.read_text("utf-8")
         if self.toml:
-            tomllib.loads(text)  # tomlkit 对部分非法 TOML 较宽容，先用标准库严格校验
+            tomli.loads(text)  # tomlkit 对部分非法 TOML 较宽容，先用 tomli 严格校验
             return tomlkit.parse(text)
         return json.loads(text)
 

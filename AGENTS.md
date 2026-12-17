@@ -29,4 +29,5 @@
 - Antigravity 会累加加载它找到的每个全局规则文件（`~/.gemini/GEMINI.md`、`~/.gemini/AGENTS.md`、`~/.gemini/config/rules/*.md` 等）：提示词只写到 `GEMINI.md` 一处，否则会重复加载。
 - 部署按字节比对：仓库统一 LF（`.gitattributes`）；`notify.ps1` 必须保留 UTF-8 BOM（Windows PowerShell 5.1 会把无 BOM 文件按 GBK 读）。
 - 配置里属于工具运行时状态的键（Codex `[projects.*]` 信任列表、Antigravity `globalPermissionGrants` 与 `*Migrat*` 标记、凭据）不进 `config/`：一旦声明，工具每次自动改写都会被判为漂移。
+- 最低支持 Python 3.10（见 README 前置条件），用更新的 Python 跑测试发现不了不兼容：别用更新版本才有的标准库 API（读 TOML 用 `vendor/` 里的 tomli，不用 `tomllib`），非用不可就按 `sys.version_info` 分支；本机装了 3.10 就用它再跑一遍 `python -m unittest`。
 - `local/state.json` 是漂移判定的基线；删掉它后，下次运行会把所有与期望不同的目标都当成在仓库外被改过。

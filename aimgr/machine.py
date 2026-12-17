@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import tomllib
 from typing import Callable
+
+import tomli
 
 from . import windows
 from .context import Context
@@ -16,7 +17,7 @@ def machine_values(ctx: Context, persist: bool, out: Callable[[str], None]) -> d
         return {}
     path = ctx.local_dir / "machine.toml"
     if path.is_file():
-        section = tomllib.loads(path.read_text("utf-8")).get("windows", {})
+        section = tomli.loads(path.read_text("utf-8")).get("windows", {})
         missing = [k for k in _KEYS if k not in section]
         if missing:
             raise SystemExit(f"{path}: [windows] is missing {missing}; delete the file to re-detect")

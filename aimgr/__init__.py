@@ -3,7 +3,8 @@
 import sys
 from pathlib import Path
 
-# tomlkit 随仓库附带，新机器只需 Python 3.11+，不用 pip、不用联网。
+# 第三方库随仓库附带，新机器有 Python 就能跑，不用 pip、不用联网。
+# 读 TOML 一律用 tomli 而不是标准库 tomllib：3.10 没有 tomllib，各版本走同一个解析器行为才一致。
 _VENDOR = str(Path(__file__).resolve().parent.parent / "vendor")
 if _VENDOR not in sys.path:
     sys.path.insert(0, _VENDOR)

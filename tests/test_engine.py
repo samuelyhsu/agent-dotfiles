@@ -1,13 +1,14 @@
 import json
 import shutil
 import tempfile
-import tomllib
 import unittest
 from pathlib import Path
 
 from aimgr.context import Context
 from aimgr.engine import run
 from aimgr.items import FileItem, TreeItem
+
+import tomli  # 要排在 aimgr 之后：导入 aimgr 时才把 vendor/ 加进 sys.path
 
 REPO = Path(__file__).resolve().parent.parent
 SKILLS = sorted(p.name for p in (REPO / "skills").iterdir() if p.is_dir())
@@ -43,7 +44,7 @@ class EngineTest(unittest.TestCase):
         for base in (".claude/skills", ".agents/skills", ".gemini/config/skills"):
             for name in SKILLS:
                 self.assertTrue((self.home / base / name / "SKILL.md").is_file(), f"{base}/{name}")
-        codex_config = tomllib.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
+        codex_config = tomli.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
         self.assertTrue(codex_config["plugins"]["mattpocock-skills@mattpocock"]["enabled"])
         self.assertNotIn("windows", codex_config)
 
@@ -63,7 +64,7 @@ class EngineTest(unittest.TestCase):
         # 首次运行时目标里已有不同的值且没有基线：按漂移处理
         self.assertEqual(self.sync(), 1)
         self.assertEqual(self.sync(force=True), 0)
-        data = tomllib.loads(config.read_text("utf-8"))
+        data = tomli.loads(config.read_text("utf-8"))
         self.assertEqual(data["projects"]["d:\\x"]["trust_level"], "trusted")
         self.assertNotEqual(data["model"], "old")
 
@@ -146,7 +147,7 @@ class EngineTest(unittest.TestCase):
         settings = json.loads((self.home / ".claude" / "settings.json").read_text("utf-8"))
         command = settings["hooks"]["Notification"][0]["hooks"][0]["command"]
         self.assertTrue(command.endswith(f"{(self.home / '.claude').as_posix()}/hooks/notify.ps1"))
-        codex_config = tomllib.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
+        codex_config = tomli.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
         self.assertEqual(codex_config["windows"]["sandbox"], "unelevated")
 
 

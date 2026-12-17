@@ -5,8 +5,8 @@ import argparse
 import sys
 from pathlib import Path
 
-if sys.version_info < (3, 11):
-    sys.exit("sync.py needs Python 3.11+ (it uses tomllib)")
+if sys.version_info < (3, 10):
+    sys.exit("sync.py needs Python 3.10+")
 
 from aimgr.context import Context  # noqa: E402
 from aimgr.engine import run  # noqa: E402
