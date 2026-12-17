@@ -43,5 +43,5 @@ Where the repo already formats or lints the same files another way (a `black` ho
    3. that commit's full SHA appended to `.git-blame-ignore-revs` under a comment line naming it.
 
    Skip 2 and 3 when step 2 changes nothing. Push only when the user says so.
-8. **Verify**: the completion criteria in AGENTS.md pass; `pre-commit run --all-files` passes without changing a file; `git rev-parse --git-path hooks/pre-commit` exists; a fresh survey finds nothing to change. Done when each holds or its failure is in the report.
+8. **Verify**: the completion criteria in AGENTS.md pass; `pre-commit run --all-files` passes without changing a file, run with every new file staged when the adaptation is not committed, since it covers only the files in the index; `git rev-parse --git-path hooks/pre-commit` exists; a fresh survey finds nothing to change. Done when each holds or its failure is in the report.
 9. **Report**: items applied and declined, the tools each developer must install, each verification result. Suggest the architecture-doc skill when the repo has no ARCHITECTURE.md.

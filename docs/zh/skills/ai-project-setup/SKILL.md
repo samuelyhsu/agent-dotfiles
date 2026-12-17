@@ -43,5 +43,5 @@
    3. 把这个提交的完整 SHA 追加到 `.git-blame-ignore-revs`，上方加一行注释说明它是什么。
 
    第 2 步什么都没改时，跳过第 2、3 步。只在用户说了之后才推送。
-8. **验证**：AGENTS.md 的完成标准通过；`pre-commit run --all-files` 通过且不改任何文件；`git rev-parse --git-path hooks/pre-commit` 存在；重新探测一遍，没有要改的。完成标准：每一条都成立，或者它的失败已写进报告。
+8. **验证**：AGENTS.md 的完成标准通过；`pre-commit run --all-files` 通过且不改任何文件，适配还没提交时先暂存所有新文件再运行，因为它只检查索引里的文件；`git rev-parse --git-path hooks/pre-commit` 存在；重新探测一遍，没有要改的。完成标准：每一条都成立，或者它的失败已写进报告。
 9. **报告**：采纳和拒绝的条目、每个开发者要装的工具、每项验证的结果。仓库没有 ARCHITECTURE.md 时，建议运行 architecture-doc skill。
