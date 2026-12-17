@@ -226,11 +226,18 @@ class KeysItem:
     def _load(self) -> Any:
         if not self.target.is_file():
             return None
-        text = self.target.read_text("utf-8")
-        if self.toml:
-            tomli.loads(text)  # tomlkit 对部分非法 TOML 较宽容，先用 tomli 严格校验
-            return tomlkit.parse(text)
-        return json.loads(text)
+        try:
+            # 有的工具写配置时带 UTF-8 BOM；写回时不带
+            text = self.target.read_text("utf-8-sig")
+            if self.toml:
+                tomli.loads(text)  # tomlkit 对部分非法 TOML 较宽容，先用 tomli 严格校验
+                return tomlkit.parse(text)
+            doc = json.loads(text)
+        except ValueError as e:
+            raise SystemExit(f"{self.target.as_posix()}: cannot parse: {e}") from e
+        if not isinstance(doc, dict):
+            raise SystemExit(f"{self.target.as_posix()}: top level is not an object")
+        return doc
 
     def _dump(self, doc: Any) -> bytes:
         text = tomlkit.dumps(doc) if self.toml else json.dumps(doc, indent=2, ensure_ascii=False) + "\n"

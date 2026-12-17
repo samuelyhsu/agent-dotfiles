@@ -304,6 +304,22 @@ class KeysTest(unittest.TestCase):
         plan = KeysItem("claude", target, {("a", "b"): 1}).plan({("a",): "s"})
         self.assertEqual((plan.action, plan.drift), ("update", False))
 
+    def test_bom_is_accepted(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        target = tmp / "c.json"
+        target.write_bytes(b'\xef\xbb\xbf{"a": 1}')
+        self.assertEqual(KeysItem("claude", target, {("a",): 1}).plan(None).action, "ok")
+
+    def test_unparsable_target_names_the_file(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        for name, data in (("c.json", b"{"), ("d.json", b"[1]"), ("c.toml", b"a = "), ("e.json", b'{"a": "\xd6\xd0"}')):
+            target = tmp / name
+            target.write_bytes(data)
+            with self.assertRaisesRegex(SystemExit, name):
+                KeysItem("codex", target, {("a",): 1}).plan(None)
+
 
 class TreeItemTest(unittest.TestCase):
     def test_failed_copy_leaves_target_intact(self):
