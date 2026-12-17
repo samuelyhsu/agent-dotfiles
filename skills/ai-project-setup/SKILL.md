@@ -19,7 +19,7 @@ Asset comments are Chinese. In a repo whose comments are in English, translate t
 
 | File | Entry |
 | --- | --- |
-| `.pre-commit-config.yaml` | a `repo` block, keyed by URL (`local` hooks by hook id), with its comments; top-level keys come from the base asset |
+| `.pre-commit-config.yaml` | a hook, keyed by its repo URL and hook id (`local` hooks by hook id), with its comments; the asset's `rev` holds for the whole `repo` block, and the repo's own hooks in that block stay; a top-level key the base asset sets |
 | `.gitignore`, `.gitattributes` | a pattern line with the comment above it |
 | `.vscode/settings.json` | a top-level key |
 | `.vscode/extensions.json` | a recommended extension id |

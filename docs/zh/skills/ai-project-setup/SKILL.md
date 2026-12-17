@@ -19,7 +19,7 @@
 
 | 文件 | 条目 |
 | --- | --- |
-| `.pre-commit-config.yaml` | 一个 `repo` 块，按 URL 区分（`local` 钩子按钩子 id），连同它的注释；顶层键取自 base 资产 |
+| `.pre-commit-config.yaml` | 一个钩子，按所在仓库的 URL 加钩子 id 区分（`local` 钩子按钩子 id），连同它的注释；资产的 `rev` 对整个 `repo` 块生效，仓库自己加在这个块里的钩子保留；base 资产设置的一个顶层键 |
 | `.gitignore`、`.gitattributes` | 一行模式，连同它上方的注释 |
 | `.vscode/settings.json` | 一个顶层键 |
 | `.vscode/extensions.json` | 一个推荐扩展 id |
