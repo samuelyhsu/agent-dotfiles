@@ -64,7 +64,7 @@ def _text_diff(old: bytes | None, new: bytes | None, label: str) -> str:
     return "".join(difflib.unified_diff(_lines(old), _lines(new), f"{label} (target)", f"{label} (repo)"))
 
 
-def _write_bytes(path: Path, data: bytes) -> None:
+def write_atomic(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
@@ -106,7 +106,7 @@ class FileItem:
         if self.content is None:
             self.target.unlink(missing_ok=True)
         else:
-            _write_bytes(self.target, self.content)
+            write_atomic(self.target, self.content)
 
 
 def _tree_files(root: Path) -> dict[str, bytes] | None:
@@ -272,7 +272,7 @@ class KeysItem:
                 target_doc = tomlkit.document() if self.toml else {}
             for path, value in sets.items():
                 self._set(target_doc, path, value)
-            _write_bytes(self.target, self._dump(target_doc))
+            write_atomic(self.target, self._dump(target_doc))
 
         diff = "".join([f"--- {self.target.as_posix()} (keys; '!' = changed outside this repo)\n", *lines]) if lines else ""
         return Plan(action, drift, diff, dict(self.values) or None, apply)

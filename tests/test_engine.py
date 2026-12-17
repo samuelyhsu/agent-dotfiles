@@ -180,6 +180,20 @@ class EngineTest(unittest.TestCase):
         first_diff = next(line for line in lines if line.startswith("--- "))
         self.assertIn("GEMINI.md", first_diff)
 
+    def test_malformed_state_names_the_file(self):
+        state = self.tmp / "local" / "state.json"
+        state.parent.mkdir()
+        for text in ('{"version": 1}', '{"version": 1, "items": {"k": {"kind": "file"}}}', "[]"):
+            state.write_text(text, encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "state.json: not a version 1 state file"):
+                self.sync()
+
+    def test_unchanged_state_is_not_rewritten(self):
+        self.sync()
+        with mock.patch("aimgr.engine.write_atomic") as write:
+            self.assertEqual(self.sync(), 0)
+        write.assert_not_called()
+
     def test_windows_adds_machine_section_governor_and_hook(self):
         local = self.tmp / "local"
         local.mkdir()

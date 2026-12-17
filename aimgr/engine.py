@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 from . import windows
 from .context import Context
-from .items import Item, Plan, decode_baseline, encode_baseline, removal_item, state_key
+from .items import Item, Plan, decode_baseline, encode_baseline, removal_item, state_key, write_atomic
 from .machine import machine_values
 from .targets import desired_items, governor_script, variables
 
@@ -23,16 +23,32 @@ def _load_state(ctx: Context) -> dict[str, Any]:
     path = ctx.local_dir / "state.json"
     if not path.is_file():
         return {}
-    data = json.loads(path.read_text("utf-8"))
-    if data.get("version") != STATE_VERSION:
-        raise SystemExit(f"{path}: unsupported state version {data.get('version')}")
-    return data["items"]
+    try:
+        data = json.loads(path.read_text("utf-8"))
+    except ValueError as e:
+        raise SystemExit(f"{path}: cannot parse: {e}") from e
+    items = data.get("items") if isinstance(data, dict) and data.get("version") == STATE_VERSION else None
+    if not isinstance(items, dict) or not all(_valid_entry(e) for e in items.values()):
+        raise SystemExit(f"{path}: not a version {STATE_VERSION} state file")
+    return items
 
 
-def _save_state(ctx: Context, items: dict[str, Any]) -> None:
-    ctx.local_dir.mkdir(parents=True, exist_ok=True)
+def _valid_entry(entry: Any) -> bool:
+    return (
+        isinstance(entry, dict)
+        and entry.get("kind") in ("file", "tree", "keys")
+        and isinstance(entry.get("tool"), str)
+        and isinstance(entry.get("target"), str)
+        and "baseline" in entry
+    )
+
+
+def _save_state(ctx: Context, items: dict[str, Any], old: dict[str, Any]) -> None:
+    if items == old:
+        return
     text = json.dumps({"version": STATE_VERSION, "items": items}, indent=2, ensure_ascii=False) + "\n"
-    (ctx.local_dir / "state.json").write_text(text, encoding="utf-8")
+    # 原子替换：写到一半出错不会毁掉整份基线
+    write_atomic(ctx.local_dir / "state.json", text.encode("utf-8"))
 
 
 def _display(ctx: Context, path: Path) -> str:
@@ -109,7 +125,7 @@ def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = pri
             processed.add(key)
     finally:
         # 中途失败时，已处理的项也要更新基线，否则下次会被误判为漂移；没处理到的项保留旧基线。
-        _save_state(ctx, new_state | {k: v for k, v in state.items() if k not in processed})
+        _save_state(ctx, new_state | {k: v for k, v in state.items() if k not in processed}, state)
 
     out(f"{len(changes)} change(s) applied" if changes else "everything up to date")
     if ctx.os == "windows" and ctx.system:
