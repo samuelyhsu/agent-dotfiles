@@ -5,6 +5,8 @@
 仓库唯一能定制的是合入检查：被操作仓库的 tools/worktree_config.py 里的 select_project_checks，
 本文件保持语言无关；槽位上限、标题格式、CHANGELOG 规则对所有仓库一样。
 
+引用一律写全名（refs/heads/<分支>）或用提交 SHA：短名遇到同名标签时 git 优先解析成标签。
+
 槽位「空闲」= HEAD 分离、工作区干净、不在合入中：只有刚加的槽位和合入成功后的槽位处在这个状态，
 take 只取这样的槽位。
 
@@ -46,6 +48,7 @@ CONFIG_REL_PATH = Path("tools") / "worktree_config.py"
 
 # 每个槽位都是一份独立的工作树和构建缓存；超过时由用户确认后 add --force
 MAX_SLOTS = 3
+MAIN_REF = "refs/heads/main"
 # 发版只在 main 上做，任务分支只往它的 [Unreleased] 下加条目
 CHANGELOG_PATH = "CHANGELOG.md"
 MERGE_TITLE_PATTERN = re.compile(r"merge\(([^)]+)\): \S")
@@ -392,7 +395,7 @@ def release_lock(path):
 
 def cmd_status(repo):
     print(
-        "main: " + git(repo.here, "log", "-1", "--format=%h %s", "main", "--").strip()
+        "main: " + git(repo.here, "log", "-1", "--format=%h %s", MAIN_REF, "--").strip()
     )
     held = read_text(repo.merge_lock)
     holder = parse_holder(held) if held is not None else None
@@ -413,8 +416,8 @@ def cmd_status(repo):
             state = "busy"
         tree = "clean" if is_clean(slot) else "dirty"
         branch = current_branch(slot) or "(detached)"
-        ahead = git(slot, "rev-list", "--count", "main..HEAD").strip()
-        behind = git(slot, "rev-list", "--count", "HEAD..main").strip()
+        ahead = git(slot, "rev-list", "--count", f"{MAIN_REF}..HEAD").strip()
+        behind = git(slot, "rev-list", "--count", f"HEAD..{MAIN_REF}").strip()
         print(
             f"{slot.name:<8} {state:<8} {tree:<6} {branch:<28} +{ahead} -{behind} vs main"
         )
@@ -451,7 +454,7 @@ def add_slot(repo, name=None, force=False):
     if path.exists():
         raise Die(f"{path} already exists")
     repo.slots_dir.mkdir(parents=True, exist_ok=True)
-    git(repo.here, "worktree", "add", "--quiet", "--detach", str(path), "main")
+    git(repo.here, "worktree", "add", "--quiet", "--detach", str(path), MAIN_REF)
     if not sync_submodules(path):
         raise Die(
             f"slot {path} was added but its submodules failed to update;"
@@ -494,7 +497,7 @@ def cmd_take(repo, branch):
                 )
             slot = add_slot(repo)
         previous = rev(slot, "HEAD")
-        git(slot, "switch", "--quiet", "-c", branch, "main")
+        git(slot, "switch", "--quiet", "-c", branch, MAIN_REF)
         # 切到 main 之后才查：这时槽位里的 .gitignore 才是 main 上提交的那份
         if not scratch_ignored(slot):
             git_ok(slot, "switch", "--quiet", "--detach", previous)
@@ -606,7 +609,7 @@ def added_lines(here, base, branch, path):
     return out
 
 
-def changelog_misplaced(here, main_tip, branch):
+def changelog_misplaced(here, main_tip, task):
     """分支加在 Unreleased 下、在合并结果（暂存区）里却已不在 Unreleased 下的行。
 
     分支拉出之后 main 发过版时，这些行在三方合并里不冲突，却会落到刚发布的版本下面。
@@ -616,14 +619,14 @@ def changelog_misplaced(here, main_tip, branch):
         result = run(["git", "show", spec], here)
         return result.stdout if result.returncode == 0 else ""
 
-    base = git(here, "merge-base", main_tip, branch).strip()
-    if CHANGELOG_PATH not in changed_paths(here, base, branch):
+    base = git(here, "merge-base", main_tip, task).strip()
+    if CHANGELOG_PATH not in changed_paths(here, base, task):
         return []
-    theirs = unreleased(show_file(f"{branch}:{CHANGELOG_PATH}"))
+    theirs = unreleased(show_file(f"{task}:{CHANGELOG_PATH}"))
     merged = unreleased(show_file(f":{CHANGELOG_PATH}"))
     return [
         line
-        for line in added_lines(here, base, branch, CHANGELOG_PATH)
+        for line in added_lines(here, base, task, CHANGELOG_PATH)
         if line.strip() and line in theirs and line not in merged
     ]
 
@@ -653,7 +656,14 @@ def pause(message):
 
 
 def read_state(state, name):
-    return (state / name).read_text("utf-8")
+    try:
+        return (state / name).read_text("utf-8")
+    except FileNotFoundError:
+        # 合入停下之后引擎升级过，旧的状态目录缺新加的项
+        raise Die(
+            f"merge state {name} is missing (started by an older worktree.py):"
+            " run merge --abort and merge again"
+        ) from None
 
 
 def validate_merge_title(here, branch, title):
@@ -661,7 +671,9 @@ def validate_merge_title(here, branch, title):
     if not match:
         raise Die("title must look like: merge(scope): what this task achieved")
     scope = match.group(1)
-    subjects = git(here, "log", "--format=%s", f"main..{branch}").splitlines()
+    subjects = git(
+        here, "log", "--format=%s", f"{MAIN_REF}..refs/heads/{branch}"
+    ).splitlines()
     scopes = sorted(
         {m.group(1) for s in subjects if (m := COMMIT_SCOPE_PATTERN.match(s))}
     )
@@ -685,26 +697,41 @@ def merge_start(repo, title, body):
         raise Die("this slot is on main")
     if not is_clean(here):
         raise Die("commit or remove the changes in this slot first")
-    if git(here, "rev-list", "--count", f"main..{branch}").strip() == "0":
+    task = rev(here, "HEAD")
+    if git(here, "rev-list", "--count", f"{MAIN_REF}..{task}").strip() == "0":
         raise Die(f"{branch} has no commits that main lacks")
     validate_merge_title(here, branch, title)
     main_checkout_ready(repo)
     check_environment(
         select_checks(
-            here, changed_paths(here, f"main...{branch}"), load_project_checks(here)
+            here, changed_paths(here, f"{MAIN_REF}...{task}"), load_project_checks(here)
         )
     )
 
     acquire_lock(repo.merge_lock, str(here), merge_lock_stale, MERGE_LOCK_HINT)
-    main_tip = rev(here, "main")
+    main_tip = rev(here, MAIN_REF)
     state = state_dir(here)
     try:
-        state.mkdir()
-        values = {"branch": branch, "main": main_tip, "title": title, "body": body}
+        # 先写在旁边再整个改名就位：进程在写到一半时被杀，不会留下缺项的状态目录，--abort 总能读到分支名
+        staging = state.with_name(MERGE_STATE + ".new")
+        shutil.rmtree(staging, ignore_errors=True)
+        staging.mkdir()
+        # task 记下合入的是哪个提交：--continue 和提交合并后都要核对，不能换成别的合并现场
+        values = {
+            "branch": branch,
+            "task": task,
+            "main": main_tip,
+            "title": title,
+            "body": body,
+        }
         for name, value in values.items():
-            (state / name).write_text(value, "utf-8")
+            (staging / name).write_text(value, "utf-8")
+        staging.rename(state)
         git(here, "switch", "--quiet", "--detach", main_tip)
-        result = run(["git", "merge", "--no-ff", "--no-commit", branch], here)
+        # 合并全名引用：冲突标记里显示分支名；与 task 的一致性由 merge_finish 核对父提交
+        result = run(
+            ["git", "merge", "--no-ff", "--no-commit", f"refs/heads/{branch}"], here
+        )
         if result.returncode != 0:
             conflicts = lines(git(here, "diff", "--name-only", "--diff-filter=U"))
             if not conflicts:
@@ -741,8 +768,9 @@ def merge_continue(repo, body):
             "this slot no longer holds the merge lock: run merge --abort and merge again"
         )
     branch = read_state(state, "branch")
+    task = read_state(state, "task")
     main_tip = read_state(state, "main")
-    if rev(here, "main") != main_tip:
+    if rev(here, MAIN_REF) != main_tip:
         raise Die(
             "main moved since this merge started: run merge --abort and merge again"
         )
@@ -750,6 +778,11 @@ def merge_continue(repo, body):
         raise Die(
             f"git has no merge in progress here (concluded by hand as"
             f" {rev(here, 'HEAD')[:7]}?): run merge --abort and merge again"
+        )
+    if rev(here, "HEAD") != main_tip or rev(here, "MERGE_HEAD") != task:
+        raise Die(
+            f"the merge in progress here is not {branch} ({task[:7]}) into main"
+            f" ({main_tip[:7]}): run merge --abort and merge again"
         )
     check_environment(
         select_checks(
@@ -786,7 +819,8 @@ def merge_finish(repo, state, branch, main_tip):
             "Untracked files: git add what belongs to the merge, delete the rest:\n"
             + "\n".join(f"  {p}" for p in untracked)
         )
-    misplaced = changelog_misplaced(here, main_tip, branch)
+    task = read_state(state, "task")
+    misplaced = changelog_misplaced(here, main_tip, task)
     if misplaced:
         pause(
             f"These CHANGELOG lines from {branch} are no longer under [Unreleased]"
@@ -813,6 +847,11 @@ def merge_finish(repo, state, branch, main_tip):
     # 跳过提交钩子：下面的合入检查对整个合并范围跑同样的 pre-commit，失败时也说得清是哪一步
     git(here, "commit", "--quiet", "--no-verify", "-F", str(message), *trailers)
     commit = rev(here, "HEAD")
+    if [rev(here, f"{commit}^1"), rev(here, f"{commit}^2")] != [main_tip, task]:
+        raise Die(
+            f"the merge commit {commit[:7]} does not join main ({main_tip[:7]})"
+            f" and {branch} ({task[:7]})"
+        )
 
     print(
         f"==> merge check ({', '.join(names) or 'none'}) on {commit[:7]}",
@@ -823,7 +862,7 @@ def merge_finish(repo, state, branch, main_tip):
     if not is_clean(here):
         changed = lines(git(here, "status", "--porcelain"))[:5]
         raise Die(f"the merge check left changes in the slot: {'; '.join(changed)}")
-    if rev(here, "main") != main_tip:
+    if rev(here, MAIN_REF) != main_tip:
         raise Die("main moved during the check: merge again")
     main_checkout_ready(repo)
     git(repo.main, "merge", "--quiet", "--ff-only", commit)

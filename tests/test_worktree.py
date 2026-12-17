@@ -621,6 +621,47 @@ class MergeTest(Sandbox):
         self.assert_ok(self.wt("merge", "--continue", cwd=slot))
         self.assertEqual((self.main / "CHANGELOG.md").read_text("utf-8"), fixed)
 
+    def test_a_tag_named_like_the_branch_or_main_is_ignored(self):
+        old_main = self.head(self.main, "refs/heads/main")
+        self.git(self.main, "switch", "--quiet", "-c", "side")
+        self.commit(self.main, "chore: unrelated", {"tagged.txt": "x\n"})
+        self.git(self.main, "tag", "feat-a")
+        self.git(self.main, "tag", "main")
+        self.git(self.main, "switch", "--quiet", "main")
+        self.git(self.main, "branch", "--quiet", "-D", "side")
+        slot = self.start_task()
+        tip = self.head(slot)
+
+        self.assert_ok(self.wt("merge", "-m", "merge(a): add b", cwd=slot))
+
+        self.assertEqual(self.git(self.main, "rev-parse", "HEAD^1"), old_main)
+        self.assertEqual(self.git(self.main, "rev-parse", "HEAD^2"), tip)
+        self.assertTrue((self.main / "b.txt").is_file())
+        self.assertFalse((self.main / "tagged.txt").exists())
+
+    def test_continue_refuses_a_different_merge(self):
+        slot = self.conflict()
+        self.git(self.main, "switch", "--quiet", "-c", "other")
+        self.commit(self.main, "feat(o): other", {"c.txt": "c\n"})
+        self.git(self.main, "switch", "--quiet", "main")
+        self.git(slot, "merge", "--abort")
+        self.git(slot, "merge", "--quiet", "--no-ff", "--no-commit", "other")
+
+        self.assert_exit(self.wt("merge", "--continue", cwd=slot), 1, "is not feat-a")
+        self.assertFalse((self.main / "c.txt").exists())
+        self.assert_ok(self.wt("merge", "--abort", cwd=slot))
+        self.assertEqual(self.branch_of(slot), "feat-a")
+
+    def test_leftover_unfinished_merge_state_does_not_block(self):
+        slot = self.start_task()
+        partial = self.state_dir(slot).with_name("worktree-merge.new")
+        partial.mkdir()
+        (partial / "title").write_text("x", encoding="utf-8")
+
+        self.assertIn(" busy ", self.status_line("1"))
+        self.assert_ok(self.wt("merge", "-m", "merge(a): add b", cwd=slot))
+        self.assertFalse(partial.exists())
+
     def test_invalid_config_fails_fast(self):
         self.commit(
             self.main,
