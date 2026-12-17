@@ -7,7 +7,7 @@ from unittest import mock
 
 from aimgr.context import Context
 from aimgr.engine import run
-from aimgr.items import FileItem, TreeItem
+from aimgr.items import FileItem, KeysItem, TreeItem, flatten
 
 import tomli  # 要排在 aimgr 之后：导入 aimgr 时才把 vendor/ 加进 sys.path
 
@@ -193,6 +193,17 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(command.endswith(f"{(self.home / '.claude').as_posix()}/hooks/notify.ps1"))
         codex_config = tomli.loads((self.home / ".codex" / "config.toml").read_text("utf-8"))
         self.assertEqual(codex_config["windows"]["sandbox"], "unelevated")
+
+
+class KeysTest(unittest.TestCase):
+    def test_empty_table_declares_no_keys(self):
+        self.assertEqual(flatten({"a": {}, "b": {"c": 1, "d": {}}, "e": []}), {("b", "c"): 1, ("e",): []})
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        target = tmp / "config.json"
+        target.write_text(json.dumps({"userSettings": {"grants": ["x"], "preset": "turbo"}}), encoding="utf-8")
+        plan = KeysItem("antigravity", target, flatten({"userSettings": {}})).plan(None)
+        self.assertEqual(plan.action, "ok")
 
 
 class TreeItemTest(unittest.TestCase):

@@ -171,11 +171,14 @@ class TreeItem:
 
 
 def flatten(data: dict[str, Any], prefix: KeyPath = ()) -> dict[KeyPath, Any]:
-    """嵌套表展开到叶子；列表整体算一个叶子。仓库只拥有这些叶子键，同一张表里的其他键不受影响。"""
+    """嵌套表展开到叶子；列表整体算一个叶子。仓库只拥有这些叶子键，同一张表里的其他键不受影响。
+
+    空表不声明任何键：若当成叶子，会用空表整个替换目标里的同名表，连带清掉不归仓库管的键。
+    """
     out: dict[KeyPath, Any] = {}
     for key, value in data.items():
         path = prefix + (key,)
-        if isinstance(value, dict) and value:
+        if isinstance(value, dict):
             out.update(flatten(value, path))
         else:
             out[path] = value
