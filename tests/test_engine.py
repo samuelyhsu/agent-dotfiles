@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -6,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from aimgr.context import Context
-from aimgr.engine import run
+from aimgr.engine import _aliases, _same_target, run
 from aimgr.items import FileItem, KeysItem, TreeItem, flatten
 from aimgr.machine import machine_values
 
@@ -180,6 +181,42 @@ class EngineTest(unittest.TestCase):
         lines = "\n".join(self.out).splitlines()
         first_diff = next(line for line in lines if line.startswith("--- "))
         self.assertIn("GEMINI.md", first_diff)
+
+    def test_same_target_spelled_differently_keeps_its_baseline(self):
+        self.sync()
+        agents = self.home / ".codex" / "AGENTS.md"
+        alias = self.ctx(CODEX_HOME=str(self.home / ".codex" / ".." / ".codex"))
+        self.assertEqual(self.sync(alias), 0)
+        self.assertEqual(self.out, ["everything up to date"])
+        self.assertTrue(agents.is_file())
+        state = json.loads((self.tmp / "local" / "state.json").read_text("utf-8"))
+        self.assertFalse(any(key.endswith(".codex/AGENTS.md") and "/../" not in key for key in state["items"]))
+        self.assertEqual(self.sync(alias), 0)
+        self.assertEqual(self.out, ["everything up to date"])
+
+    def test_aliases_stay_within_one_tool(self):
+        target = self.home / ".agents" / "skills" / "x"
+        target.mkdir(parents=True)
+        other = (target.parent / ".." / "skills" / "x").as_posix()
+        state = {f"tree:{other}": {"kind": "tree", "tool": "codex", "target": other, "baseline": None}}
+        self.assertEqual(_aliases([TreeItem("claude", target, target)], state), {})
+        self.assertEqual(_aliases([TreeItem("codex", target, target)], state), {f"tree:{other}": f"tree:{target.as_posix()}"})
+
+    def test_zero_inode_does_not_make_files_the_same(self):
+        a, b = self.tmp / "a", self.tmp / "b"
+        a.write_bytes(b"a")
+        b.write_bytes(b"b")
+        real_stat = os.stat
+
+        def zero_inode(path, *args, **kwargs):
+            st = real_stat(path, *args, **kwargs)
+            if Path(path) in (a, b):
+                return os.stat_result((st.st_mode, 0, 0, st.st_nlink, st.st_uid, st.st_gid, st.st_size, 0, 0, 0))
+            return st
+
+        with mock.patch("aimgr.engine.os.stat", zero_inode):
+            self.assertFalse(_same_target(a, b))
+            self.assertTrue(_same_target(a, a.parent / ".." / a.parent.name / "a"))
 
     def test_malformed_state_names_the_file(self):
         state = self.tmp / "local" / "state.json"

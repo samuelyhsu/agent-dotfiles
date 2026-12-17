@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, Callable
 
@@ -51,6 +52,35 @@ def _save_state(ctx: Context, items: dict[str, Any], old: dict[str, Any]) -> Non
     write_atomic(ctx.local_dir / "state.json", text.encode("utf-8"))
 
 
+def _same_target(a: Path, b: Path) -> bool:
+    if os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b)):
+        return True
+    try:
+        sa, sb = os.stat(a), os.stat(b)
+    except OSError:
+        return False
+    # 有的网络盘、虚拟盘对所有文件都报 st_ino 为 0（bpo-33935），这时 samestat 对任意两个文件都成立
+    return sa.st_ino != 0 and os.path.samestat(sa, sb)
+
+
+def _aliases(items: list[Item], state: dict[str, Any]) -> dict[str, str]:
+    """基线里换了写法、实际是同一目标的条目（Windows 上 CODEX_HOME 大小写不同、经符号链接的路径）：旧键 -> 新键。
+
+    按字符串比对时它们会被当成一删一增，删除恰好删掉刚确认无需改动的目标。
+    """
+    wanted = {state_key(item): item for item in items}
+    out: dict[str, str] = {}
+    for old, entry in state.items():
+        if old in wanted:
+            continue
+        for key, item in wanted.items():
+            # 只在同一工具内找：不同工具共用一个目录（经符号链接）时，各自的基线要分开留着
+            if entry["tool"] == item.tool and entry["kind"] == item.kind and _same_target(Path(entry["target"]), item.target):
+                out[old] = key
+                break
+    return out
+
+
 def _display(ctx: Context, path: Path) -> str:
     try:
         return "~/" + path.relative_to(ctx.home).as_posix()
@@ -74,15 +104,17 @@ def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = pri
     machine, save_machine = machine_values(ctx, out=out)
     items, skipped = desired_items(ctx, variables(ctx, machine))
     state = _load_state(ctx)
+    aliases = _aliases(items, state)
 
     plans: list[tuple[Item, Plan]] = []
     for item in items:
-        entry = state.get(state_key(item))
+        key = state_key(item)
+        entry = state.get(key) or next((state[old] for old, new in aliases.items() if new == key), None)
         plans.append((item, item.plan(decode_baseline(item.kind, entry["baseline"]) if entry else None)))
     wanted_keys = {state_key(item) for item in items}
     for key, entry in state.items():
         # 被跳过的工具不等于从仓库删除：它的部署项（含工具目录之外的 ~/.agents/skills）和基线都原样留着。
-        if key not in wanted_keys and entry["tool"] not in skipped:
+        if key not in wanted_keys and key not in aliases and entry["tool"] not in skipped:
             item = removal_item(entry)
             plans.append((item, item.plan(decode_baseline(item.kind, entry["baseline"]))))
 
@@ -125,6 +157,7 @@ def run(ctx: Context, dry_run: bool = False, force: bool = False, out: Out = pri
                     "baseline": encode_baseline(item, plan.baseline),
                 }
             processed.add(key)
+            processed.update(old for old, new in aliases.items() if new == key)
     finally:
         # 中途失败时，已处理的项也要更新基线，否则下次会被误判为漂移；没处理到的项保留旧基线。
         _save_state(ctx, new_state | {k: v for k, v in state.items() if k not in processed}, state)
