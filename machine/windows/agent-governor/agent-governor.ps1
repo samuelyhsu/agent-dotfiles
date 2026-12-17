@@ -124,8 +124,10 @@ public static class AgentGov {
 
 $BelowNormal = [uint32]0x4000
 $rankBelow = [AgentGov]::Rank($BelowNormal)
-# 本机只有一个处理器组（≤64 个逻辑处理器），进程亲和性掩码即覆盖全部逻辑处理器。
-$allMask = [long]((1L -shl [Environment]::ProcessorCount) - 1)
+# 进程亲和性掩码只覆盖一个处理器组，最多 64 位。逻辑处理器满 64 个时 1L -shl 64 按位移量取模得 1，
+# 63 个时减 1 溢出成浮点数，所以按 uint64 计算并单独处理 ≥64。
+$cpuCount = [Environment]::ProcessorCount
+$allMask = if ($cpuCount -ge 64) { -1L } else { [long](([uint64]1 -shl $cpuCount) - 1) }
 $rootSet = [Collections.Generic.HashSet[string]]::new([string[]]$RootNames, [StringComparer]::OrdinalIgnoreCase)
 
 $startOf = @{}                                              # pid -> 创建时间；只为新出现的 pid 查询

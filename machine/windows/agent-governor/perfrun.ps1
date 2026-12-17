@@ -13,7 +13,8 @@ $ErrorActionPreference = 'Stop'
 function Write-PerfMsg([string]$Message) { [Console]::Error.WriteLine("perfrun: $Message") }
 
 function ConvertTo-CoreMask([string]$Spec) {
-    $n = [Environment]::ProcessorCount
+    # 亲和性掩码最多 64 位，只覆盖一个处理器组。
+    $n = [math]::Min([Environment]::ProcessorCount, 64)
     $mask = 0L
     foreach ($part in $Spec -split ',') {
         if ($part -match '^\s*(\d+)\s*-\s*(\d+)\s*$') { $lo = [int]$Matches[1]; $hi = [int]$Matches[2] }
