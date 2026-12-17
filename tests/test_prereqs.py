@@ -14,6 +14,8 @@ class PrereqsTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.installer = self.tmp / "Microsoft Visual Studio" / "Installer"
         self.installer.mkdir(parents=True)
+        self.zshenv = self.tmp / ".zshenv"
+        self.zshenv.write_text("[[ -n $CLAUDECODE ]] && setopt no_nomatch\n", encoding="utf-8")
 
     def missing(self, os_name: str, *path: Path) -> list[str]:
         env = {"PATH": ";".join(map(str, path)) if sys.platform == "win32" else ":".join(map(str, path)), "PROGRAMFILES(X86)": str(self.tmp)}
@@ -23,6 +25,13 @@ class PrereqsTest(unittest.TestCase):
         for os_name, command in (("windows", "winget install"), ("macos", "brew install poppler"), ("linux", "apt-get install")):
             (line,) = self.missing(os_name, self.tmp)
             self.assertIn(command, line)
+
+    def test_macos_needs_zsh_to_pass_unmatched_globs_through(self):
+        self.zshenv.write_text("export A=1\n", encoding="utf-8")
+        self.assertIn("setopt no_nomatch", self.missing("macos", self.tmp)[-1])
+        self.zshenv.unlink()
+        self.assertIn("setopt no_nomatch", self.missing("macos", self.tmp)[-1])
+        self.assertEqual(len(self.missing("linux", self.tmp)), 1)
 
     @unittest.skipUnless(sys.platform == "win32", "needs .exe lookup")
     def test_silent_once_everything_is_on_path(self):

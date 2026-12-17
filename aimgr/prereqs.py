@@ -20,6 +20,12 @@ def missing_prereqs(ctx: Context) -> list[str]:
     out = []
     if shutil.which("pdftoppm", path=path) is None:
         out.append(f"missing: pdftoppm (Claude Code renders PDF pages with it); run: {_POPPLER[ctx.os]}")
+    if ctx.os == "macos":
+        zshenv = ctx.home / ".zshenv"
+        if not zshenv.is_file() or "nomatch" not in zshenv.read_text("utf-8"):
+            # 只在 Claude Code 里改：它用 zsh 执行命令，而模型按 bash 的习惯写通配符
+            command = "echo '[[ -n $CLAUDECODE ]] && setopt no_nomatch' >> ~/.zshenv"
+            out.append(f"missing: no_nomatch in ~/.zshenv (zsh refuses commands whose glob matches no file); run: {command}")
     if ctx.os == "windows":
         # os.environ 在 Windows 上把变量名统一成大写
         installer = Path(ctx.env["PROGRAMFILES(X86)"]) / "Microsoft Visual Studio" / "Installer"
