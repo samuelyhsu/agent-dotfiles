@@ -69,6 +69,18 @@ def select_project_checks(here, paths):
     ]
 """
 
+# 合入检查改动了工作树：main 上 a.txt 与分支不同，槽位因此切不回任务分支
+DIRTYING_CHECK_CONFIG = """\
+import sys
+
+from worktree import Check
+
+
+def select_project_checks(here, paths):
+    code = "open('a.txt', 'w').write('formatted\\\\n')"
+    return [Check(name="formatter", commands=[[sys.executable, "-c", code]])]
+"""
+
 # 模拟语言项目的 worktree_config.py：src/ 改动触发环境校验与测试命令
 PROJECT_CHECK_CONFIG = """\
 import os
@@ -700,6 +712,25 @@ class MergeTest(Sandbox):
 
         self.assert_ok(result)
         self.assertFalse((slot / "tools" / "__pycache__").exists())
+
+    def test_check_that_blocks_the_way_back_keeps_the_merge_for_abort(self):
+        self.commit(
+            self.main,
+            "chore: add a formatting check",
+            {"tools/worktree_config.py": DIRTYING_CHECK_CONFIG},
+        )
+        slot = self.start_task()
+        self.commit(self.main, "fix: main", {"a.txt": "one\nTWO-main\nthree\n"})
+
+        result = self.wt("merge", "-m", "merge(a): add b", cwd=slot)
+
+        self.assert_exit(result, 1, "merge --abort")
+        self.assertIn(" merging ", self.status_line("1"))
+        self.assertTrue(self.merge_lock().exists())
+        self.git(slot, "checkout", "--", "a.txt")
+        self.assert_ok(self.wt("merge", "--abort", cwd=slot))
+        self.assertEqual(self.branch_of(slot), "feat-a")
+        self.assertFalse(self.merge_lock().exists())
 
     def test_unpushed_submodule_commit_reaches_the_main_checkout(self):
         sub = self.root / "sub"

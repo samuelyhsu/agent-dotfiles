@@ -941,7 +941,10 @@ def merge_done(repo, state, branch, main_tip, commit):
 
 
 def merge_failed(repo, state, branch, main_tip):
-    """合入中途出错时的收尾：main 没有动过，槽位回到任务分支，锁放掉。"""
+    """合入中途出错时的收尾：main 没有动过，槽位回到任务分支，锁放掉。
+
+    回不到任务分支时（槽位里有东西挡着）锁和状态目录都留着，由人清理后用 --abort 收尾。
+    """
     here = repo.here
     print("merge failed: main is unchanged", file=sys.stderr)
     head = run(["git", "rev-parse", "HEAD"], here).stdout.strip()
@@ -949,14 +952,16 @@ def merge_failed(repo, state, branch, main_tip):
         git_ok(here, "merge", "--abort")
     elif head != main_tip:
         print(f"the merge commit was {head[:7]}", file=sys.stderr)
-    if git_ok(here, "switch", "--quiet", branch):
-        sync_submodules(here)
-        print(f"slot is back on {branch}", file=sys.stderr)
-    else:
+    if not git_ok(here, "switch", "--quiet", branch):
+        # 锁和状态目录留着：status 显示 merging，清理之后用 --abort 回到分支并放锁
         print(
-            f"could not switch back to {branch}: clean up, then git switch {branch}",
+            f"could not switch back to {branch} (git status shows what is in the way):"
+            f" clean that up, then run {CLI} merge --abort",
             file=sys.stderr,
         )
+        return
+    sync_submodules(here)
+    print(f"slot is back on {branch}", file=sys.stderr)
     release_lock(repo.merge_lock)
     shutil.rmtree(state, ignore_errors=True)
 

@@ -53,6 +53,7 @@ flowchart TD
 - 合入状态记下任务分支的提交：`--continue` 核对正在进行的是这个提交并入记录的 `main`，提交合并后核对两个父提交。`test_continue_refuses_a_different_merge`
 - 仓库配置读源码直接编译，不走 import：import 会在被操作仓库的 `tools/` 下写 `__pycache__`（没被忽略时合入停在未跟踪文件上），还可能读到旧缓存。测试按 SKILL.md 的方式调用、不加 `-B`。`test_loading_the_config_leaves_no_bytecode`
 - 主检出快进时不覆盖被忽略的文件（git 默认会覆盖）。`test_merge_keeps_ignored_files_of_the_main_checkout`
+- 失败后回不到任务分支时，合入锁和状态目录都留着，清理后用 `--abort` 收尾。`test_check_that_blocks_the_way_back_keeps_the_merge_for_abort`
 - `take` 在槽位切到 `main` 之后确认 `scratch/` 被忽略，否则撤掉新分支并拒绝：未忽略时任务记录是未跟踪文件，槽位不再空闲，合入也会停在未跟踪文件上；主检出里未提交的 `.gitignore` 管不到槽位。`test_take_needs_scratch_ignored_on_main`、`test_task_records_leave_a_slot_idle`
 - 引擎从不读写 `scratch/`，合入成功后任务记录仍在槽位里。`test_merge_keeps_the_task_record`
 - 进 `main` 的就是合入检查验证过的合并提交：`--continue` 时 `main` 已移动则拒绝（`test_continue_refuses_when_main_moved`）；检查运行期间 `main` 被并发移动 `unguarded`。
