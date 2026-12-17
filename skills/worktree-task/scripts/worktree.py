@@ -16,7 +16,6 @@ take 只取这样的槽位。
 """
 
 import argparse
-import importlib.util
 import os
 import re
 import shutil
@@ -24,6 +23,7 @@ import signal
 import subprocess
 import sys
 import time
+import types
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -105,14 +105,15 @@ def load_project_checks(here: Path):
     # 脚本以 __main__ 运行时先注册自身为 worktree 模块，免得 worktree_config.py
     # 执行 `from worktree import Check, Die` 时把本文件二次加载成另一份类对象
     sys.modules.setdefault("worktree", sys.modules[__name__])
-    spec = importlib.util.spec_from_file_location(
-        "_worktree_project_config", config_path
-    )
-    if spec is None or spec.loader is None:
-        raise Die(f"could not load {config_path}")
-    module = importlib.util.module_from_spec(spec)
+    # 直接编译源码而不走 import：import 会在被操作仓库的 tools/ 下写 __pycache__（没被忽略时合入停在
+    # 未跟踪文件上），而且同一秒内改成同样长度的配置会读到旧缓存
+    module = types.ModuleType("_worktree_project_config")
+    module.__file__ = str(config_path)
     try:
-        spec.loader.exec_module(module)
+        code = compile(
+            config_path.read_bytes(), str(config_path), "exec", dont_inherit=True
+        )
+        exec(code, module.__dict__)
     except Die:
         raise
     except Exception as e:

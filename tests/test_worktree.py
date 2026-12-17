@@ -178,8 +178,9 @@ class Sandbox(unittest.TestCase):
     def wt(self, *args, cwd=None, extra_env=None):
         cwd = cwd or self.main
         env = {**self.env, **extra_env} if extra_env else self.env
+        # 不加 -B，见 load_project_checks
         return subprocess.run(
-            [sys.executable, "-B", str(SCRIPT), *args],
+            [sys.executable, str(SCRIPT), *args],
             cwd=cwd,
             check=False,
             env=env,
@@ -680,6 +681,25 @@ class MergeTest(Sandbox):
         self.assertEqual(self.head(self.main, "main"), old_main)
         self.assertEqual(self.branch_of(slot), "feat-a")
         self.assertFalse(self.merge_lock().exists())
+
+    def test_loading_the_config_leaves_no_bytecode(self):
+        self.commit(
+            self.main,
+            "chore: add worktree config",
+            {"tools/worktree_config.py": PROJECT_CHECK_CONFIG},
+        )
+        slot = self.start_task(files={"src/app.txt": "ok\n"})
+
+        result = self.wt(
+            "merge",
+            "-m",
+            "merge(a): add app",
+            cwd=slot,
+            extra_env={"TEST_TOOLCHAIN_READY": "1"},
+        )
+
+        self.assert_ok(result)
+        self.assertFalse((slot / "tools" / "__pycache__").exists())
 
     def test_unpushed_submodule_commit_reaches_the_main_checkout(self):
         sub = self.root / "sub"

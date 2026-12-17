@@ -51,6 +51,7 @@ flowchart TD
 - 仓库按当前目录定位，不按脚本位置：引擎部署在工具目录里，不在任何仓库里。`test_runs_from_a_subdirectory_of_the_main_checkout`
 - 引用一律写全名（`refs/heads/...`）或用提交 SHA：短名遇到同名标签时 git 优先解析成标签，会把无关提交合进 `main`。`test_a_tag_named_like_the_branch_or_main_is_ignored`
 - 合入状态记下任务分支的提交：`--continue` 核对正在进行的是这个提交并入记录的 `main`，提交合并后核对两个父提交。`test_continue_refuses_a_different_merge`
+- 仓库配置读源码直接编译，不走 import：import 会在被操作仓库的 `tools/` 下写 `__pycache__`（没被忽略时合入停在未跟踪文件上），还可能读到旧缓存。测试按 SKILL.md 的方式调用、不加 `-B`。`test_loading_the_config_leaves_no_bytecode`
 - 主检出快进时不覆盖被忽略的文件（git 默认会覆盖）。`test_merge_keeps_ignored_files_of_the_main_checkout`
 - `take` 在槽位切到 `main` 之后确认 `scratch/` 被忽略，否则撤掉新分支并拒绝：未忽略时任务记录是未跟踪文件，槽位不再空闲，合入也会停在未跟踪文件上；主检出里未提交的 `.gitignore` 管不到槽位。`test_take_needs_scratch_ignored_on_main`、`test_task_records_leave_a_slot_idle`
 - 引擎从不读写 `scratch/`，合入成功后任务记录仍在槽位里。`test_merge_keeps_the_task_record`
