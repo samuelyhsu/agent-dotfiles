@@ -35,6 +35,7 @@ python <this skill's directory>/scripts/worktree.py <command>
 ## 工作
 
 - 在任务分支上提交；主检出里的任务提交到 `main`。发布和版本号提升只在 `main` 上进行；任务分支只在它影响到的 changelog 的 `## [Unreleased]` 下添加条目。
+- 在槽位里看 `main` 就地看（`git log main`）：槽位与主检出共用引用，而会话在槽位里时，Claude Code 会拒绝针对主检出或其他 worktree 的 git 命令。
 - 边做边更新 task.md：进度、决策、失败的尝试，以及每个验证结果及其对应的提交。
 - 目标、验收标准或范围需要改时，先经用户确认，再改 task.md（包括"用户确认"一行）和代码。
 

@@ -35,6 +35,7 @@ Done when the session works where the task runs (in a slot, on the new branch), 
 ## Work
 
 - Commit on the task branch, or on `main` for a task in the main checkout. Releases and version bumps happen only on `main`; a task branch only adds entries under `## [Unreleased]` of the changelogs it affects.
+- From a slot, read `main` in place (`git log main`): the slot shares the main checkout's refs, and Claude Code refuses git commands that a slot session aims at the main checkout or another worktree.
 - Keep task.md current as you go: progress, decisions, failed attempts, and each verification result with the commit it ran against.
 - When the goal, acceptance criteria or scope must change, get the user's confirmation first, then change task.md, its `用户确认` line included, and the code.
 
