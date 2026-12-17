@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File {{claude_dir}}/hooks/notify.ps1",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{{claude_dir}}/hooks/notify.ps1\"",
             "async": true
           }
         ]

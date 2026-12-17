@@ -194,7 +194,7 @@ class EngineTest(unittest.TestCase):
         self.assertTrue((self.home / ".claude" / "hooks" / "notify.ps1").read_bytes().startswith(b"\xef\xbb\xbf"))
         settings = json.loads((self.home / ".claude" / "settings.json").read_text("utf-8"))
         command = settings["hooks"]["Notification"][0]["hooks"][0]["command"]
-        self.assertTrue(command.endswith(f"{(self.home / '.claude').as_posix()}/hooks/notify.ps1"))
+        self.assertTrue(command.endswith(f'-File "{(self.home / ".claude").as_posix()}/hooks/notify.ps1"'))
 
 
 class KeysTest(unittest.TestCase):
