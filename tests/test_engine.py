@@ -344,6 +344,16 @@ class FileItemTest(unittest.TestCase):
 
 
 class TreeItemTest(unittest.TestCase):
+    def test_caches_in_the_source_are_not_deployed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / "src", Path(tmp) / "dst"
+            for rel in ("SKILL.md", "assets/.ruff_cache/CACHEDIR.TAG", "scripts/__pycache__/a.pyc"):
+                path = source / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"x\n")
+            TreeItem("claude", target, source).plan(None).apply()
+            self.assertEqual([p.name for p in target.rglob("*") if p.is_file()], ["SKILL.md"])
+
     def test_failed_copy_leaves_target_intact(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)

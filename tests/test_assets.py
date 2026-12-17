@@ -117,9 +117,11 @@ class TemplateMatrixTest(unittest.TestCase):
 
 class ProjectSetupAssetsTest(unittest.TestCase):
     def test_asset_paths_drop_the_leading_dot(self):
-        for path in SETUP_ASSETS.rglob("*"):
-            parts = path.relative_to(SETUP_ASSETS).parts
-            self.assertFalse(any(p.startswith(".") for p in parts), path)
+        prefix = SETUP_ASSETS.relative_to(REPO).as_posix() + "/"
+        assets = [p.removeprefix(prefix) for p in repo_files() if p.startswith(prefix)]
+        self.assertTrue(assets)
+        for path in assets:
+            self.assertFalse(any(part.startswith(".") for part in path.split("/")), path)
 
     def test_biome_schema_moves_with_the_hook(self):
         rev = re.search(r"rev: v([\d.]+)", (SETUP_ASSETS / "packs" / "js" / "pre-commit-config.yaml").read_text("utf-8"))

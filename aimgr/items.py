@@ -21,7 +21,8 @@ from typing import Any, Callable
 import tomli
 import tomlkit
 
-_IGNORED_NAMES = {"__pycache__", ".DS_Store"}
+# ruff 把 skill 资产里的 ruff.toml 当成项目配置，会在它旁边建缓存
+_IGNORED_NAMES = {"__pycache__", ".DS_Store", ".ruff_cache"}
 _MISSING: Any = object()
 
 KeyPath = tuple[str, ...]
