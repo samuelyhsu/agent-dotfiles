@@ -7,7 +7,7 @@
 1. **获取**：工作树必须干净，否则停下来问。缺少 `template` remote 就加上（URL 见 SKILL.md），然后 `git fetch template`。基准是 `git merge-base HEAD template/main`；没有输出说明项目从未同步过。
 2. **改动清单**：模板有而项目没有的所有东西，按领域分组：构建（CMakeLists、presets、`cmake/`、构建文档）、依赖（vcpkg 子模块和 manifest）、打包与发布（zip 打包、每个 app 的版本和 CHANGELOG）。如果用户点名了领域，只限于这些领域。
    - 代码质量和 agent 工作流（格式化与 lint 配置、pre-commit、编辑器设置、AGENTS.md、`tools/worktree_config.py`、项目 skill）来自 ai-project-setup skill，不从模板同步：这些文件不列入清单；例外是其中属于上述领域的模板专属条目，比如 `.pre-commit-config.yaml` 里的 `vcpkg-baseline` 本地钩子。
-   - 有基准时：`git diff <base> template/main`。
+   - 有基准时：`git diff <base> template/main`。对用户点名的每个领域，还要把项目在该领域的文件与 `template/main` 对比：之前那次同步的合并记录了整个模板提交，它拒绝的或不在它领域范围内的改动已经不在 diff 里了。
    - 没有基准时：逐个领域把项目与整个模板对比。
 
    模板的示例代码（其 README"用模板创建新项目"的第 3 步）只作为一种模式同步过来，供项目自己的模块和 app 遵循，比如 app 如何声明自己的版本。

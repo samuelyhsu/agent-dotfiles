@@ -5,7 +5,7 @@ A sync lands as one merge commit whose second parent is `template/main`: the pic
 1. **Fetch**: the working tree must be clean; otherwise stop and ask. Add the `template` remote if missing (URL in SKILL.md), then `git fetch template`. The base is `git merge-base HEAD template/main`; no output means the project has never synced.
 2. **Change list**: everything the template has that the project lacks, grouped by area: build (CMakeLists, presets, `cmake/`, the build docs), dependencies (vcpkg submodule and manifest), packaging and release (zip packaging, per-app version and CHANGELOG). Limit it to the areas the user named, if any.
    - Code quality and the agent workflow (formatter and linter configs, pre-commit, editor settings, AGENTS.md, `tools/worktree_config.py`, project skills) come from the ai-project-setup skill, not from the template: leave those files out, except template-specific entries inside them that belong to an area above, such as the `vcpkg-baseline` local hook in `.pre-commit-config.yaml`.
-   - With a base: `git diff <base> template/main`.
+   - With a base: `git diff <base> template/main`. For each area the user named, also compare the project's files in it against `template/main`: the merge of an earlier sync recorded the whole template commit, so what that sync declined or left out of its areas is no longer in the diff.
    - Without: compare the project against the whole template, area by area.
 
    The template's example code (step 3 of its README's "用模板创建新项目") syncs only as a pattern the project's own modules and apps follow, such as how an app declares its version.
