@@ -621,6 +621,17 @@ class MergeTest(Sandbox):
         self.assert_ok(self.wt("merge", "--continue", cwd=slot))
         self.assertEqual((self.main / "CHANGELOG.md").read_text("utf-8"), fixed)
 
+    def test_changelogs_in_subdirectories_are_checked_too(self):
+        path = "apps/x/CHANGELOG.md"
+        self.commit(self.main, "docs: changelog", {path: CHANGELOG_BASE})
+        slot = self.start_task(files={path: CHANGELOG_BRANCH})
+        self.commit(self.main, "chore: release 1.1.0", {path: CHANGELOG_RELEASED})
+
+        result = self.wt("merge", "-m", "merge(a): feature two", cwd=slot)
+
+        self.assert_exit(result, 3, f"{path}: - feature two")
+        self.assert_ok(self.wt("merge", "--abort", cwd=slot))
+
     def test_a_tag_named_like_the_branch_or_main_is_ignored(self):
         old_main = self.head(self.main, "refs/heads/main")
         self.git(self.main, "switch", "--quiet", "-c", "side")

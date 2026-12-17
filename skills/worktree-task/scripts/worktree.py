@@ -49,8 +49,8 @@ CONFIG_REL_PATH = Path("tools") / "worktree_config.py"
 # 每个槽位都是一份独立的工作树和构建缓存；超过时由用户确认后 add --force
 MAX_SLOTS = 3
 MAIN_REF = "refs/heads/main"
-# 发版只在 main 上做，任务分支只往它的 [Unreleased] 下加条目
-CHANGELOG_PATH = "CHANGELOG.md"
+# 发版只在 main 上做，任务分支只往 [Unreleased] 下加条目；多应用仓库每个应用一份，任何目录下的都算
+CHANGELOG_NAME = "CHANGELOG.md"
 MERGE_TITLE_PATTERN = re.compile(r"merge\(([^)]+)\): \S")
 COMMIT_SCOPE_PATTERN = re.compile(r"[a-z]+\(([^)]+)\)!?: ")
 
@@ -610,7 +610,8 @@ def added_lines(here, base, branch, path):
 
 
 def changelog_misplaced(here, main_tip, task):
-    """分支加在 Unreleased 下、在合并结果（暂存区）里却已不在 Unreleased 下的行。
+    """任务分支（提交 task）改动的每个 CHANGELOG.md 里，加在 Unreleased 下、
+    在合并结果（暂存区）里却已不在 Unreleased 下的行，各带上文件路径。
 
     分支拉出之后 main 发过版时，这些行在三方合并里不冲突，却会落到刚发布的版本下面。
     """
@@ -620,15 +621,18 @@ def changelog_misplaced(here, main_tip, task):
         return result.stdout if result.returncode == 0 else ""
 
     base = git(here, "merge-base", main_tip, task).strip()
-    if CHANGELOG_PATH not in changed_paths(here, base, task):
-        return []
-    theirs = unreleased(show_file(f"{task}:{CHANGELOG_PATH}"))
-    merged = unreleased(show_file(f":{CHANGELOG_PATH}"))
-    return [
-        line
-        for line in added_lines(here, base, task, CHANGELOG_PATH)
-        if line.strip() and line in theirs and line not in merged
-    ]
+    out = []
+    for path in changed_paths(here, base, task):
+        if path.rsplit("/", 1)[-1] != CHANGELOG_NAME:
+            continue
+        theirs = unreleased(show_file(f"{task}:{path}"))
+        merged = unreleased(show_file(f":{path}"))
+        out += [
+            f"{path}: {line}"
+            for line in added_lines(here, base, task, path)
+            if line.strip() and line in theirs and line not in merged
+        ]
+    return out
 
 
 def main_checkout_ready(repo):

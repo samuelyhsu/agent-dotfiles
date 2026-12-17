@@ -66,7 +66,7 @@ flowchart TD
 - 合入前主检出在 `main` 上且干净（Merge 第 1 步）：`test_merge_needs_a_clean_main_checkout_on_main`
 - `check_env` 不满足时不拿锁、不切离分支（Merge 第 1 步）：`test_project_check_env_fails_before_taking_lock`
 - 仓库配置加载失败或 `select_project_checks` 不可调用时在拿锁前报错（Repo checks）：`test_invalid_config_fails_fast`
-- 暂停条件：冲突未解、未暂存或未跟踪文件、CHANGELOG 行错位（Merge 第 3 步）：`test_continue_refuses_unresolved_files`、`test_continue_pauses_on_untracked_files`、`test_changelog_lines_stay_unreleased`、`test_changelog_lines_moved_by_a_release_pause_the_merge`
+- 暂停条件：冲突未解、未暂存或未跟踪文件、CHANGELOG 行错位（Merge 第 3 步）：`test_continue_refuses_unresolved_files`、`test_continue_pauses_on_untracked_files`、`test_changelog_lines_stay_unreleased`、`test_changelog_lines_moved_by_a_release_pause_the_merge`、`test_changelogs_in_subdirectories_are_checked_too`
 - 暂停后合入锁仍归该槽位（Merge 第 3 步）：`test_paused_merge_keeps_its_lock`
 - `main` 只在最后一步快进，提交合并或检查失败时不动（Merge 第 5 步）：`test_failed_check_leaves_main_unchanged`
 - 改名按删除加新增计，挪出受检路径也触发检查（Merge checks）：`test_moving_a_file_out_of_a_checked_path_still_triggers_project_check`
@@ -78,7 +78,7 @@ flowchart TD
 
 - **引擎随 skill 部署**：`sync.py` 把 skill 目录原样复制到三个工具，每份自带引擎和任务模板，互不依赖，任何仓库不拷脚本就能用。代价是这套流程只随个人全局配置存在，不随仓库分发给别人。
 - **开始与收尾合成一个 skill**：两者共用引擎和任务记录规则，分开只会多一条常驻的 description。
-- **仓库只能定制合入检查**：引擎不知道各语言怎么构建和测试，`select_project_checks` 是唯一扩展点；槽位上限、标题与 scope 规则、CHANGELOG 位置对所有仓库一样，免得每个仓库各写一套。文件仍叫 `tools/worktree_config.py`，旧模板模型的仓库里已有同名文件；那里的其他配置项引擎不再读取，也不报错，ai-project-setup 适配时删掉它们。
+- **仓库只能定制合入检查**：引擎不知道各语言怎么构建和测试，`select_project_checks` 是唯一扩展点；槽位上限、标题与 scope 规则、CHANGELOG 规则对所有仓库一样，免得每个仓库各写一套。分支改动的每个 `CHANGELOG.md` 都查，多应用仓库各应用的 CHANGELOG 不必另外配置。文件仍叫 `tools/worktree_config.py`，旧模板模型的仓库里已有同名文件；那里的其他配置项引擎不再读取，也不报错，ai-project-setup 适配时删掉它们。
 - **开发任务默认进槽位，讨论定下做什么之后再定在哪做**：并行、跨会话和交接不必另做判断；小修改不值得一次 take 和 merge，留在主检出。小修改的标准（一个提交、本会话做完、无需交接）要先知道规模才能判断，所以放到讨论之后。
 - **小修改以外的任务都写 task.md，写代码前由用户确认目标、验收标准和范围**：方向由用户定、实现由 agent 定；只在事后审 diff 时，方向早已被 agent 定下。范围要变也先确认。写不写看规模、不看位置：用户要求在主检出做的大任务同样要写，小修改不付这份成本。
 - **讨论结论直接写进 task.md，不另写规格**：另写的规格会与 task.md 分叉（实施中的新决定只改了 task.md，规格却还声称说了算），而且在记录目录之外，回写和清理都管不到，任务合入后会一直留着。任务一定名就在讨论所在的工作树建记录，结论随定随写，长讨论被压缩上下文或中断也不丢；去槽位时整个目录移过去。
