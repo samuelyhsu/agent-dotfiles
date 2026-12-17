@@ -37,7 +37,6 @@ Done when the session works where the task runs (in a slot, on the new branch), 
 - Commit on the task branch, or on `main` for a task in the main checkout. Releases and version bumps happen only on `main`; a task branch only adds entries under `## [Unreleased]` of the changelogs it affects.
 - Keep task.md current as you go: progress, decisions, failed attempts, and each verification result with the commit it ran against.
 - When the goal, acceptance criteria or scope must change, get the user's confirmation first, then change task.md, its `用户确认` line included, and the code.
-- At a key decision, as the global instructions define it, stop and ask; record the answer in task.md, marked as the user's.
 
 ## Finish
 
@@ -47,7 +46,7 @@ Done when the session works where the task runs (in a slot, on the new branch), 
    - each acceptance criterion with its result and evidence;
    - what behaves differently now;
    - docs changed, and for each doc that describes changed code but stays as it is, why it still holds;
-   - key decisions the user made, and every departure from what `用户确认` covers;
+   - every departure from what `用户确认` covers;
    - what was not verified, and the risks.
 4. **Merge** a slot task when the user says 合入: in the slot, run `worktree.py merge -m "merge(<scope>): <what this task achieved>" -m "<acceptance results and what was not verified>"`, with a scope the branch's commits use. A branch that changes code listed under `code:` in a doc's front matter must change that doc too, or the merge refuses before it starts; for a doc that still holds, add `--docs-unchanged "<doc>: <why it still holds>"`. On exit 3, resolve what it printed, then `merge --continue -m "<how you resolved it>"`, or `merge --abort`.
 5. **Clean up**: delete `scratch/tasks/<name>/` after a successful merge, or once a main-checkout task's work is committed. To drop a slot task instead, ask the user first; then in the slot run `git switch --detach main` and `git branch -D <name>` so the slot is idle again, and delete the record.

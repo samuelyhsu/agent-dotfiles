@@ -37,7 +37,6 @@ python <this skill's directory>/scripts/worktree.py <command>
 - 在任务分支上提交；主检出里的任务提交到 `main`。发布和版本号提升只在 `main` 上进行；任务分支只在它影响到的 changelog 的 `## [Unreleased]` 下添加条目。
 - 边做边更新 task.md：进度、决策、失败的尝试，以及每个验证结果及其对应的提交。
 - 目标、验收标准或范围需要改时，先经用户确认，再改 task.md（包括"用户确认"一行）和代码。
-- 遇到关键决策（定义见全局指令）时停下来问；把答案记进 task.md，注明由用户拍板。
 
 ## 收尾
 
@@ -47,7 +46,7 @@ python <this skill's directory>/scripts/worktree.py <command>
    - 每条验收标准的结果和证据；
    - 哪些行为和以前不同；
    - 改了哪些文档；描述了被改代码、自己却没改的文档，逐篇说明为什么仍然成立；
-   - 用户拍板过的关键决策，以及与"用户确认"的内容不一致的每一处；
+   - 与"用户确认"的内容不一致的每一处；
    - 没有验证的部分和风险。
 4. **合并**槽位任务，在用户说"合入"时：在槽位里运行 `worktree.py merge -m "merge(<scope>): <what this task achieved>" -m "<acceptance results and what was not verified>"`，scope 取分支提交里用过的一个。分支改了某篇文档 front matter 里 `code:` 所列的代码，就必须也改这篇文档，否则合并在开始之前就拒绝；文档仍然成立的，加上 `--docs-unchanged "<doc>: <why it still holds>"`。退出码为 3 时，解决它打印出的问题，然后 `merge --continue -m "<how you resolved it>"`，或者 `merge --abort`。
 5. **清理**：合并成功后，或主检出里的任务已提交后，删除 `scratch/tasks/<name>/`。如果要放弃槽位任务，先问用户；然后在槽位里运行 `git switch --detach main` 和 `git branch -D <name>`，让槽位重新空闲，并删除记录。

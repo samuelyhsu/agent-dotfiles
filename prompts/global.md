@@ -33,16 +33,10 @@
 ## Running code
 
 - Optimize for time to result (build plus run): run code and tests in the repo's release configuration by default; switch to debug only for a debugger or sanitizers, for checks the release build compiles out, or when release hides the problem. Keep one configuration per task, since switching rebuilds from scratch. The repo's completion criteria still decide the final verification.
-- While iterating, run only the narrowest test or input that shows the result; run the full suite at completion. Build incrementally and in parallel; clean only a broken build.
 
 ## Workflow
 
 - **Small change**: one commit, finished in this session, nothing to hand over, and external behaviour, interfaces, data formats, dependencies and architecture invariants stay as they are. Restoring documented behaviour counts as small; changing it does not, even in one line. Make a small change directly; run every other change through the worktree-task skill, where I confirm the goal, acceptance criteria and scope before you write code.
-- **Key decisions are mine**, in any change: stop and give me the options with your recommendation before settling
-  - interfaces and data formats: APIs, CLI arguments, protocols, file formats, database schemas;
-  - dependencies and technology: adding, replacing or major-upgrading a library, framework, service or build tool;
-  - module structure: adding, splitting or merging modules, changing a dependency's direction, breaking a documented invariant;
-  - feature trade-offs: dropping or degrading a feature, loosening an acceptance criterion, leaving a known defect, trading one metric for another.
 
 ## Process files
 
