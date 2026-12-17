@@ -14,12 +14,18 @@ It also flags worktrees that are missing on disk (`git worktree prune`) and work
 
 ## Merge
 
-1. **Before anything changes** (exit 1 here leaves everything as it was): run in a slot, on its task branch, clean, with commits `main` lacks; the title matches `merge(<scope>): <text>`, with a scope one of the branch's commits uses (any scope when none has one); the main checkout is on `main` with no uncommitted changes to tracked files; every selected check finds its tools.
+1. **Before anything changes** (exit 1 here leaves everything as it was): run in a slot, on its task branch, clean, with commits `main` lacks; the title matches `merge(<scope>): <text>`, with a scope one of the branch's commits uses (any scope when none has one); the docs pass the doc gate (below); the main checkout is on `main` with no uncommitted changes to tracked files; every selected check finds its tools.
 2. Takes the merge lock, detaches the slot at `main`, runs `git merge --no-ff --no-commit <branch>`.
 3. **Pauses** with exit 3, keeping the work in the slot, when: files conflict; unstaged changes or untracked files remain after resolving; or lines the branch added under `## [Unreleased]` of a `CHANGELOG.md` it changed (the root one or an app's own) landed under a version `main` released after the branch started (move them back under `[Unreleased]`, then `git add`). The merge lock stays with the paused slot after the process exits, and other merges wait. `--continue` refuses when `main` moved since the merge started, or when the merge in progress is no longer this branch into that `main`: `--abort`, then merge again.
-4. Commits the merge with trailers `Merge-Check:` (the checks run) and `Conflicts:` (if any), then runs the checks against that commit.
+4. Commits the merge with trailers `Merge-Check:` (the checks run), `Conflicts:` (if any) and one `Docs-Unchanged:` per `--docs-unchanged`, then runs the checks against that commit.
 5. **Fails** with exit 1 when a check fails or leaves changes, when the main checkout cannot get a submodule commit the merge needs (one committed in the slot and not pushed is fetched from the slot), or when fast-forwarding would overwrite a file the main checkout ignores: `main` is unchanged, the slot is back on its branch, the lock is released. When something in the slot blocks the way back to the branch, the slot stays merging: clean it up (`git status`), then `--abort`.
 6. **Succeeds**: the main checkout fast-forwards `main` to the merge commit, the branch is deleted, the slot is idle.
+
+## Doc gate
+
+Covers every tracked `.md` file whose front matter has a `code:` list, one path or glob per line (git's `:(glob)` pathspecs: `**` spans directories, a directory covers everything under it). When the branch changes a path on the list, moves and deletions included, but not the doc, `merge` prints the doc with those paths and exits 1. Either update the doc and commit it on the branch, or pass `--docs-unchanged "<doc>: <reason>"` for each doc that still holds, with the path as printed.
+
+It compares only what the branch changed, and only a slot's merge runs it: commits made straight on `main` are not checked, nor is code no doc lists.
 
 ## Merge checks
 

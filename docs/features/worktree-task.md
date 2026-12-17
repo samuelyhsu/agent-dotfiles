@@ -13,14 +13,15 @@ code:
 可观测结果：
 
 - 主检出旁出现 `<主检出目录名>.worktrees/`，内含编号槽位 `1/`、`2/`……
-- `git log --first-parent main` 上每个任务一个合并提交 `merge(<scope>): ...`，带 `Merge-Check:` trailer，发生过冲突时带 `Conflicts:`。
+- `git log --first-parent main` 上每个任务一个合并提交 `merge(<scope>): ...`，正文是验收结果和未验证项，带 `Merge-Check:` trailer，发生过冲突时带 `Conflicts:`，描述了被改代码却没改的文档各带一条 `Docs-Unchanged:` 写明理由。
+- 分支改了某篇文档 `code:` 所列的代码却没改这篇文档时，合入在动任何东西之前就拒绝。
 - 任务所在工作树（通常是槽位）的 `scratch/tasks/<任务名>/` 存放任务记录和其他过程文件，由 agent 手动删除。
 
 操作步骤、合入流程、暂停条件、配置项和限制以随 skill 部署的 [SKILL.md](../../skills/worktree-task/SKILL.md) 与 [reference.md](../../skills/worktree-task/reference.md) 为准，行为规则只在那里写全。本文写维护时才需要的：设计理由、每条不变式由哪个测试守护、只有改引擎时才要知道的约束。
 
 ## 入口与关键符号
 
-- `skills/worktree-task/scripts/worktree.py`：CLI 子命令 `status`、`add`、`take`、`merge`（`--continue`、`--abort`）。先找这些符号：`load_repo`、`load_project_checks`、`Check`、`Die`、`Paused`、`is_idle`、`scratch_ignored`、`acquire_lock`、`merge_lock_stale`、`process_alive`、`select_checks`、`check_environment`、`merge_finish`、`changelog_misplaced`、`fetch_submodule_commits`。
+- `skills/worktree-task/scripts/worktree.py`：CLI 子命令 `status`、`add`、`take`、`merge`（`--continue`、`--abort`）。先找这些符号：`load_repo`、`load_project_checks`、`Check`、`Die`、`Paused`、`is_idle`、`scratch_ignored`、`acquire_lock`、`merge_lock_stale`、`process_alive`、`select_checks`、`check_environment`、`merge_finish`、`check_docs`、`described_code`、`changelog_misplaced`、`fetch_submodule_commits`。
 - `skills/worktree-task/assets/TASK.md`：任务记录模板。
 
 ## 流程
@@ -28,8 +29,10 @@ code:
 ```mermaid
 flowchart TD
     take["take 任务名：取空闲槽位，不够且未到上限时 add；从 main 拉同名分支，确认 scratch/ 被忽略"] --> work["在槽位里开发并提交到任务分支"]
-    work --> merge["用户说合入：merge -m 'merge(scope): ...'"]
-    merge --> pre["校验标题与 scope、主检出干净、各检查的 check_env"]
+    work --> report["报告：验收结果、行为变化、文档、用户的决策、未验证项"]
+    report --> merge["用户说合入：merge -m 'merge(scope): ...'"]
+    merge --> pre["校验标题与 scope、文档门禁、主检出干净、各检查的 check_env"]
+    pre -->|描述了被改代码的文档没改，也没写理由| work
     pre --> start["取合入锁，建合入状态目录，槽位切到 main，git merge --no-ff --no-commit"]
     start -->|冲突| pause["退出码 3，合入锁留给本槽位"]
     start -->|无冲突| changelog["做 CHANGELOG 错位检查，从合并结果里重读仓库的检查"]
@@ -58,6 +61,9 @@ flowchart TD
 - 引擎从不读写 `scratch/`，合入成功后任务记录仍在槽位里。`test_merge_keeps_the_task_record`
 - 进 `main` 的就是合入检查验证过的合并提交：`--continue` 时 `main` 已移动则拒绝（`test_continue_refuses_when_main_moved`）；检查运行期间 `main` 被并发移动 `unguarded`。
 - `--continue` 在提交合并前重跑各检查的 `check_env`，不满足时停下，已解决的冲突留在槽位里。`test_continue_checks_the_environment_before_committing`
+- 文档门禁只比较分支自己的改动（`main...<任务分支>`），所以能在拿锁前判断，`main` 之后怎么动都不影响结论；拒绝时什么都没动。`test_unchanged_docs_of_changed_code_refuse_the_merge`、`test_docs_of_other_code_do_not_matter`
+- `--docs-unchanged` 只能用在门禁确实列出的文档上，免得合并提交里留下没有根据的理由。`test_reason_must_name_a_doc_the_merge_lists`
+- `code:` 写成引擎读不出的列表（如 `[a, b]`）时报错，不当作没有：否则门禁悄悄失效。`code:` 后面直接跟一个值的是别的系统的字段，忽略。`test_code_list_the_merge_cannot_read_is_an_error`
 - 判断锁持有进程是否存活时不向它发信号（Windows 上 `os.kill(pid, 0)` 会发 CTRL_C_EVENT）。`test_process_alive_does_not_signal_the_process`
 
 以下规则写在 [reference.md](../../skills/worktree-task/reference.md) 或 [SKILL.md](../../skills/worktree-task/SKILL.md)（括号里是小节），这里只列守护测试：
@@ -69,6 +75,8 @@ flowchart TD
 - 合入前主检出在 `main` 上且干净（Merge 第 1 步）：`test_merge_needs_a_clean_main_checkout_on_main`
 - `check_env` 不满足时不拿锁、不切离分支（Merge 第 1 步）：`test_project_check_env_fails_before_taking_lock`
 - 仓库配置加载失败或 `select_project_checks` 不可调用时在拿锁前报错（Repo checks）：`test_invalid_config_fails_fast`
+- 移动或删除被描述的代码也触发文档门禁（Doc gate）：`test_moving_described_code_away_needs_its_doc_too`
+- 不改文档的理由经过暂停仍写进合并提交（Merge 第 4 步）：`test_reason_for_an_unchanged_doc_survives_a_pause_into_the_commit`
 - 暂停条件：冲突未解、未暂存或未跟踪文件、CHANGELOG 行错位（Merge 第 3 步）：`test_continue_refuses_unresolved_files`、`test_continue_pauses_on_untracked_files`、`test_changelog_lines_stay_unreleased`、`test_changelog_lines_moved_by_a_release_pause_the_merge`、`test_changelogs_in_subdirectories_are_checked_too`
 - 暂停后合入锁仍归该槽位（Merge 第 3 步）：`test_paused_merge_keeps_its_lock`
 - `main` 只在最后一步快进，提交合并或检查失败时不动（Merge 第 5 步）：`test_failed_check_leaves_main_unchanged`
@@ -82,12 +90,16 @@ flowchart TD
 - **引擎随 skill 部署**：`sync.py` 把 skill 目录原样复制到三个工具，每份自带引擎和任务模板，互不依赖，任何仓库不拷脚本就能用。代价是这套流程只随个人全局配置存在，不随仓库分发给别人。
 - **开始与收尾合成一个 skill**：两者共用引擎和任务记录规则，分开只会多一条常驻的 description。
 - **仓库只能定制合入检查**：引擎不知道各语言怎么构建和测试，`select_project_checks` 是唯一扩展点；槽位上限、标题与 scope 规则、CHANGELOG 规则对所有仓库一样，免得每个仓库各写一套。分支改动的每个 `CHANGELOG.md` 都查，多应用仓库各应用的 CHANGELOG 不必另外配置。文件仍叫 `tools/worktree_config.py`，旧模板模型的仓库里已有同名文件；那里的其他配置项引擎不再读取，也不报错，ai-project-setup 适配时删掉它们。
-- **开发任务默认进槽位，讨论定下做什么之后再定在哪做**：并行、跨会话和交接不必另做判断；小修改不值得一次 take 和 merge，留在主检出。小修改的标准（一个提交、本会话做完、无需交接）要先知道规模才能判断，所以放到讨论之后。
-- **小修改以外的任务都写 task.md，写代码前由用户确认目标、验收标准和范围**：方向由用户定、实现由 agent 定；只在事后审 diff 时，方向早已被 agent 定下。范围要变也先确认。写不写看规模、不看位置：用户要求在主检出做的大任务同样要写，小修改不付这份成本。
+- **开发任务默认进槽位，讨论定下做什么之后再定在哪做**：并行、跨会话和交接不必另做判断；小修改不值得一次 take 和 merge，留在主检出。是不是小修改要先知道规模和影响面才能判断，所以放到讨论之后。
+- **小修改的边界和关键决策的范围写在全局提示词里，本 skill 只引用**：agent 自认是小修改时不会加载本 skill，写在这里它读不到边界。边界看影响面而不只看规模：一行就能改掉协议字段。
+- **小修改以外的任务都写 task.md，写代码前由用户确认目标、验收标准和范围**：方向由用户定、实现由 agent 定；只在事后审 diff 时，方向早已被 agent 定下。范围要变也先确认，`用户确认` 一行记下确认过什么，合入前的报告对照它列出偏离。不用程序检查这一行：它由 agent 自己写，检查防不住误标，还要打破「引擎从不读写 `scratch/`」。写不写看改动是不是小修改、不看位置：用户要求在主检出做的大任务同样要写，小修改不付这份成本。
 - **讨论结论直接写进 task.md，不另写规格**：另写的规格会与 task.md 分叉（实施中的新决定只改了 task.md，规格却还声称说了算），而且在记录目录之外，回写和清理都管不到，任务合入后会一直留着。任务一定名就在讨论所在的工作树建记录，结论随定随写，长讨论被压缩上下文或中断也不丢；去槽位时整个目录移过去。
 - **任务记录放各工作树自己的 `scratch/tasks/<任务名>/`**：`scratch/` 是全局规则给所有过程文件定的位置，记录就在会话的工作区里；除了开工时随任务移进槽位那一次，不需要符号链接（Windows 要开发者模式）也不需要沙箱额外授权写主检出。按任务名分目录，槽位复用时上个任务没删的记录不会混进来；删除留给 agent，因为只有它知道内容是否已回写。
 - **`/scratch/` 由仓库的 `.gitignore` 忽略**：引擎只检查、不代写 `info/exclude`，忽略规则随仓库走，对团队可见，每个 clone 都一样。
 - **槽位在仓库旁、常驻并按编号复用**：放在主检出之外，会话不会同时加载两份 `AGENTS.md`，主检出的 `git clean -x` 也删不到槽位；各语言的构建和依赖缓存可以跨任务复用。
+- **文档门禁在拿锁前拒绝，而不是像 CHANGELOG 错位那样暂停**：补文档是任务分支上的普通提交；暂停会一直占着合入锁，其他槽位都要等。
+- **文档不改也能过，但要写理由**：强制改文档会让纯重构催生无意义的修改；理由留在合并提交里，事后能查。
+- **路径匹配交给 git 的 `:(glob)`**：支持的最低 Python 3.10 没有处理 `**` 的标准库匹配，自己写容易与 git 的规则不一致。
 - **合入用 `--no-ff`，`main` 只快进**：保留分支上的真实提交，便于审查和整组回退；先在槽位里验证合并结果再推进 `main`，主检出不会停在半合并状态。
 - **发版只在 `main` 上做，任务记录不提交**：并行分支不会撞版本号，仓库历史里也不堆进度噪声。
 - **引擎只用 Python 标准库**：各平台行为一致，部署后不需要装依赖。

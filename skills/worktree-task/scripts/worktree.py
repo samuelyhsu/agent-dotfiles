@@ -40,6 +40,8 @@ usage: python worktree.py <command>    (run it inside the main checkout or a slo
   take BRANCH                     take an idle slot (adding one if needed), create BRANCH there
                                   from main, print the slot path
   merge -m TITLE [-m BODY]...     in a slot: merge its branch into main ("merge(scope): ...")
+        [--docs-unchanged "DOC: WHY"]...
+                                  DOC describes code the branch changes and still holds
   merge --continue [-m BODY]...   after resolving conflicts (git add) or moving CHANGELOG lines
   merge --abort                   give up this merge; the slot goes back to its branch
 """
@@ -53,6 +55,10 @@ MAIN_REF = "refs/heads/main"
 CHANGELOG_NAME = "CHANGELOG.md"
 MERGE_TITLE_PATTERN = re.compile(r"merge\(([^)]+)\): \S")
 COMMIT_SCOPE_PATTERN = re.compile(r"[a-z]+\(([^)]+)\)!?: ")
+FRONT_MATTER = re.compile(r"---\n(.*?)^---$", re.DOTALL | re.MULTILINE)
+# 后面直接跟着一个值的 code: 是别的系统的字段，不是路径列表
+CODE_KEY = re.compile(r"^code:[ \t]*(?:\[|$)", re.MULTILINE)
+CODE_LIST = re.compile(r"^code:[ \t]*\n((?:[ \t]*- .+\n)+)", re.MULTILINE)
 
 TAKE_LOCK = "worktree-take.lock"
 MERGE_LOCK = "worktree-merge.lock"
@@ -522,9 +528,12 @@ def cmd_take(repo, branch):
 # ---- merge ----
 
 
-def changed_paths(here, *revs):
-    """revs 之间改动的路径。重命名按删除加新增列出：挪出检查路径的文件也要触发检查。"""
-    return lines(git(here, "diff", "--name-only", "--no-renames", *revs, "--"))
+def changed_paths(here, *revs, under=()):
+    """revs 之间改动的路径，给了 under 时只取这些 git 路径模式下的。
+
+    重命名按删除加新增列出：挪出检查路径的文件也要触发检查。
+    """
+    return lines(git(here, "diff", "--name-only", "--no-renames", *revs, "--", *under))
 
 
 def has_precommit(path):
@@ -636,6 +645,63 @@ def changelog_misplaced(here, main_tip, task):
     return out
 
 
+def described_code(doc):
+    """文档 front matter 的 code: 列出的路径和 glob；没有这一项时为空。
+
+    标准库没有 YAML 解析器，只认 feature-doc skill 规定的写法：一行一项的列表。
+    """
+    front = FRONT_MATTER.match(doc.read_text("utf-8-sig", errors="replace"))
+    if not front or not CODE_KEY.search(front.group(1)):
+        return []
+    block = CODE_LIST.search(front.group(1))
+    if not block:
+        raise Die(f"{doc}: write code: as a list, one '  - <path or glob>' per line")
+    items = (line.split("- ", 1)[1] for line in block.group(1).splitlines())
+    return [item.split(" #", 1)[0].strip().strip("'\"") for item in items]
+
+
+def outdated_docs(here, task):
+    """任务分支改了它们描述的代码、自己却没改的文档，各带上改到的代码路径。
+
+    只看分支自己的改动，所以拿锁之前就能判断，main 之后怎么动都不影响结论。
+    """
+    span = f"{MAIN_REF}...{task}"
+    changed = set(changed_paths(here, span))
+    out = {}
+    for doc in lines(git(here, "ls-files", "--", "*.md")):
+        if doc in changed:
+            continue
+        under = [f":(glob){pattern}" for pattern in described_code(here / doc)]
+        touched = changed_paths(here, span, under=under) if under else []
+        if touched:
+            out[doc] = touched
+    return out
+
+
+def check_docs(here, task, reasons):
+    """reasons 是用户给出的「文档 -> 为什么不用改」，只能用在确实被列出的文档上。"""
+    outdated = outdated_docs(here, task)
+    unknown = [doc for doc in reasons if doc not in outdated]
+    if unknown:
+        raise Die(
+            f"--docs-unchanged names {', '.join(unknown)}, but this merge needs no"
+            " reason for it: give the doc's path exactly as merge lists it"
+        )
+    missing = {doc: paths for doc, paths in outdated.items() if doc not in reasons}
+    if missing:
+        listing = "\n".join(
+            f"  {doc}\n" + "\n".join(f"    {p}" for p in paths)
+            for doc, paths in missing.items()
+        )
+        raise Die(
+            "this branch changes code these docs describe, but not the docs:\n"
+            f"{listing}\n"
+            "Update each doc and commit it on the branch, or merge again with, for"
+            " each doc that still holds:\n"
+            '  --docs-unchanged "<doc>: <why it still holds>"'
+        )
+
+
 def main_checkout_ready(repo):
     if current_branch(repo.main) != "main":
         raise Die(f"the main checkout {repo.main} is not on main")
@@ -689,7 +755,7 @@ def validate_merge_title(here, branch, title):
         )
 
 
-def merge_start(repo, title, body):
+def merge_start(repo, title, body, doc_reasons):
     here = repo.here
     if same_path(here, repo.main):
         raise Die("merge runs in a slot, not in the main checkout")
@@ -706,6 +772,7 @@ def merge_start(repo, title, body):
     if git(here, "rev-list", "--count", f"{MAIN_REF}..{task}").strip() == "0":
         raise Die(f"{branch} has no commits that main lacks")
     validate_merge_title(here, branch, title)
+    check_docs(here, task, doc_reasons)
     main_checkout_ready(repo)
     check_environment(
         select_checks(
@@ -728,6 +795,7 @@ def merge_start(repo, title, body):
             "main": main_tip,
             "title": title,
             "body": body,
+            "docs_unchanged": "\n".join(f"{d}: {why}" for d, why in doc_reasons.items()),
         }
         for name, value in values.items():
             (staging / name).write_text(value, "utf-8")
@@ -845,6 +913,8 @@ def merge_finish(repo, state, branch, main_tip):
     if conflicts_file.is_file():
         conflicts = lines(conflicts_file.read_text("utf-8"))
         trailers += ["--trailer", f"Conflicts: {', '.join(conflicts)}"]
+    for line in lines(read_state(state, "docs_unchanged")):
+        trailers += ["--trailer", f"Docs-Unchanged: {line}"]
     title = read_state(state, "title")
     body = read_state(state, "body")
     message = state / "message"
@@ -987,6 +1057,14 @@ def merge_abort(repo):
 # ---- 入口 ----
 
 
+def doc_reason(text):
+    doc, _, reason = (part.strip() for part in text.partition(": "))
+    # 理由要写成一行 trailer
+    if not doc or not reason or "\n" in text:
+        raise argparse.ArgumentTypeError('must be one line, "<doc>: <why it still holds>"')
+    return doc, reason
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="worktree.py",
@@ -994,7 +1072,8 @@ def parse_args(argv):
         add_help=False,
     )
     parser.add_argument("-h", "--help", action="store_true")
-    sub = parser.add_subparsers(dest="command")
+    # 不给 prog 时，子命令的报错会把整段 USAGE 当成程序名再印一遍
+    sub = parser.add_subparsers(dest="command", prog="worktree.py")
     sub.add_parser("status")
     add = sub.add_parser("add")
     add.add_argument("name", nargs="?")
@@ -1006,6 +1085,7 @@ def parse_args(argv):
     mode.add_argument("--continue", dest="resume", action="store_true")
     mode.add_argument("--abort", action="store_true")
     merge.add_argument("-m", dest="messages", action="append", default=[])
+    merge.add_argument("--docs-unchanged", type=doc_reason, action="append", default=[])
     return parser, parser.parse_args(argv)
 
 
@@ -1032,6 +1112,8 @@ def main(argv=None):
             cmd_add(repo, args.name, args.force)
         elif args.command == "take":
             cmd_take(repo, args.branch)
+        elif args.docs_unchanged and (args.resume or args.abort):
+            parser.error("--docs-unchanged goes with the merge -m that starts a merge")
         elif args.resume:
             merge_continue(repo, "\n\n".join(args.messages))
         elif args.abort:
@@ -1041,7 +1123,12 @@ def main(argv=None):
         else:
             if not args.messages:
                 parser.error("merge needs -m 'merge(scope): ...'")
-            merge_start(repo, args.messages[0], "\n\n".join(args.messages[1:]))
+            merge_start(
+                repo,
+                args.messages[0],
+                "\n\n".join(args.messages[1:]),
+                dict(args.docs_unchanged),
+            )
     except Die as e:
         print(f"worktree.py: {e}", file=sys.stderr)
         return 1
