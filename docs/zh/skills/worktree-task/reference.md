@@ -71,3 +71,4 @@ def select_project_checks(here, paths):
 - 新槽位会初始化子模块；`take` 和 `merge` 会让子模块保持同步。主检出没有初始化的子模块在合并后从它的远端克隆，所以它的新提交要先推送。
 - `take`、`add` 和 `merge` 会写工作目录之外的地方（仓库旁边的槽位目录、git 目录），所以沙箱化的客户端可能需要批准才能运行它们（推断，未测试）。
 - Claude Code（2026-12-15 观察，2.1.346，headless）：从主检出用 `EnterWorktree` 的 `path` 进入槽位时会要求确认。已经在某个 worktree 里的会话只能切换到 `.claude/worktrees/` 下的 worktree，所以换到另一个槽位需要在那里新开一个会话。
+- Claude Code（2026-12-18 实测，2.1.352，headless）：只要目标路径在仓库的 `.claude/worktrees/` 之外，这次确认就一定会弹，这是把槽位放在仓库旁的代价。PreToolUse hook 返回 `allow` 跳不过它，在 `.claude/worktrees/` 下建 junction 指向槽位也不行（路径会先被解析成真实位置）。按[文档](https://code.claude.com/docs/en/worktrees)，权限规则和 "don't ask again" 同样跳不过，只有 `bypassPermissions` 模式可以。
