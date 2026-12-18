@@ -31,18 +31,18 @@ Where the repo already formats or lints the same files another way (a `black` ho
 
 ## Steps
 
-1. **Preflight**: `git status --porcelain` is empty; otherwise stop and ask.
+1. **Preflight**: `git status --porcelain` is empty; otherwise stop and ask. Check whenever the skill runs, not only at a session's start: `pre-commit run --all-files` stashes nothing, so step 7 would format uncommitted work into the format commit.
 2. **Survey**: the languages the repo uses (`git ls-files`, build manifests) and the packs they select; every asset target, classified as missing, equal or different; formatter and linter setups a pack would replace; the legacy parts, CLAUDE.md files, project skills and docs in [reference.md](reference.md); README, AGENTS.md; the language most existing docs, comments and commits are in, and whether AGENTS.md names one; the build, test and lint commands (README, CI, build files). Done when every asset target and every item of reference.md's lists is classified.
 3. **Change list**: one item per change, each with what it does, why, and its side effects: files the first full-repo format will rewrite, configs it replaces, tools each developer must install, Windows symlink prerequisites. The docs move and the docs skeleton are an item each. So is the language, on a repo whose existing content is mostly not Chinese and whose AGENTS.md names none: ask the user which one to use from now on. On an adapted repo the list holds only differences; an empty list means the repo is up to date. A repo with no README also needs the one-sentence description its minimal README starts from: ask for it in this round.
 4. **Stop**: present the list; the user picks the items and says whether to commit along the way.
 5. **Apply** the picked items, the docs items excepted, by the rules above and in [reference.md](reference.md). Ask the user for every fact AGENTS.md or the merge checks need that the repo does not show.
 6. **Install** the hook: `pre-commit install --allow-missing-config`. All worktrees share the hook, and without the flag it blocks every commit on a branch that does not have the config yet, `main` before the merge included.
-7. **Commit**, only when the user says so, in the repo's commit style. Up to three commits here, before step 8 touches the docs, so that the format commit holds nothing else:
+7. **Commit**, when the user asked for commits in step 4, in the repo's commit style. Up to three commits here, before step 8 touches the docs, so that the format commit holds nothing else:
    1. the adaptation (its hooks run on the files it stages);
    2. `pre-commit run --all-files`, repeated until it passes; the files it changed, alone;
    3. that commit's full SHA appended to `.git-blame-ignore-revs` under a comment line naming it.
 
-   Skip 2 and 3 when step 2 changes nothing. Push only when the user says so.
+   Skip 2 and 3 when step 2 changes nothing.
 8. **Docs**: the picked docs items, by reference.md's "Docs": the move, then the skeleton, a commit each when the user asked for commits.
 9. **Verify**: the completion criteria in AGENTS.md pass; `pre-commit run --all-files` passes without changing a file, run with every new file staged when the adaptation is not committed, since it covers only the files in the index; `git rev-parse --git-path hooks/pre-commit` exists; a fresh survey finds nothing to change. Done when each holds or its failure is in the report.
 10. **Report**: items applied and declined, the tools each developer must install, each verification result, and what the skeleton shows is missing: features without a doc, ADR candidates and terms waiting for the user.

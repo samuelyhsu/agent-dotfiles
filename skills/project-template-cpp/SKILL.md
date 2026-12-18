@@ -18,7 +18,7 @@ This skill covers the C/C++ engineering: CMake presets, vcpkg, packaging, the mo
 3. **Instantiate** following steps 2–4 of the template README's "用模板创建新项目". The user's first module, its test and the first app replace the examples, so the build and tests pass from day one. Each new app gets a `CHANGELOG.md` shaped like the example apps', with its first entry under `[Unreleased]`.
 4. **Set up** per the README's "首次准备".
 5. **Done** when the new project's AGENTS.md completion criteria pass on this machine's preset.
-6. **Stop** and report. Then, each only when the user says so: commit; create the GitHub repo (`gh repo create <name> --private|--public --source <dir> --remote origin`); push.
+6. **Stop** and report. Create the GitHub repo only when the user says so: `gh repo create <name> --private|--public --source <dir> --remote origin`.
 
 ## Sync
 

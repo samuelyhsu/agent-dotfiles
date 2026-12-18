@@ -18,7 +18,7 @@
 3. **实例化**：按模板 README 中"用模板创建新项目"的第 2–4 步做。用户的第一个模块、它的测试和第一个 app 替换掉示例，这样从第一天起构建和测试就能通过。每个新 app 都有一个与示例 app 同样结构的 `CHANGELOG.md`，第一条记录写在 `[Unreleased]` 下。
 4. **环境准备**：按 README 的"首次准备"做。
 5. **完成标准**：新项目 AGENTS.md 的完成标准在本机的 preset 上全部通过。
-6. **停下**并报告。之后以下每一步都要等用户说了才做：提交；创建 GitHub 仓库（`gh repo create <name> --private|--public --source <dir> --remote origin`）；推送。
+6. **停下**并报告。用户说了才创建 GitHub 仓库：`gh repo create <name> --private|--public --source <dir> --remote origin`。
 
 ## 同步
 

@@ -25,6 +25,7 @@
 - Keep all code, identifiers, literals, logs, errors, and CLI text ASCII.
 - Comment *why*, not *what*. State each fact once at its definition (type/field/function); never repeat it at call sites, wrappers, bodies, or tests.
 - Validate external data once, where it enters (CLI args, user input, files, env vars, network, subprocess and third-party output), and parse it into the types the code relies on. Calls between your own functions are not a boundary. Past the boundary, trust the data: no re-checks, `None` guards, fallback defaults or catch-all `try/except` for states the boundary or the code already rules out; if one occurs anyway, it is a bug and should fail loudly.
+- In a repo with pre-commit hooks, leave formatting to them at `git commit` instead of running formatters while editing: formatting mid-session makes the files on disk differ from the text in context, so later edits fail to match. When a hook rewrites files and stops the commit, `git add` them and commit again; when a check fails, fix its cause.
 <!-- @if os=macos -->
 - The Bash tool runs zsh: an unquoted `$var` is not split on spaces. Pass several arguments as an array (`"${arr[@]}"`, same in zsh and bash) or run the script with bash.
 <!-- @end -->
@@ -61,17 +62,17 @@ Applies to all projects. When I ask for a document, write it as a local Markdown
 
 Name the reader and loading mechanism before writing any doc, and put each fact in exactly one layer:
 
-- **Global instructions**: personal cross-project preferences (edits require approval).
+- **Global instructions**: cross-project conventions; every team member deploys them, with the skills, from one shared repo (edits require approval).
 - **Workspace `AGENTS.md` (outside repo)**: personal layout, cross-repo scope, local paths, pointers.
-- **Repo `AGENTS.md`**: team-shared workflow, change locations, completion criteria, non-obvious gotchas, pointers.
+- **Repo `AGENTS.md`**: the repo's own workflow, change locations, completion criteria, non-obvious gotchas, pointers; nothing the global instructions or a skill already says. It is the repo's only rules file: create no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md`, since with any of them Claude Code stops reading AGENTS.md.
 - **Repo `README`**: human-facing overview, build, usage, config, release policy.
 - **Repo `ARCHITECTURE.md`, `docs/features/<feature>.md`**: how the system works now, per the architecture-doc and feature-doc skills. `docs/features/README.md` lists the key features, including those still without a doc.
 - **Repo `docs/adr/`**: decisions that are hard to reverse, surprising without context and the result of a real trade-off, all three, per the domain-modeling skill; `docs/adr/README.md` is their index. The reasons for smaller choices go in the feature doc's "Decisions" section.
 - **Repo `docs/guides/`**: how to operate and maintain the project (build system, testing, release, tooling) beyond what the README holds. Create it with its first guide.
 - **Repo `GLOSSARY.md`**: project-specific domain terms, each defined in one or two sentences with the synonyms to avoid; no implementation details or general programming concepts. Load it through a pointer in the repo `AGENTS.md`, and maintain it per the domain-modeling skill.
 - **Repo `docs/todo/`**: everything planned but not yet built, so that the other docs describe only what exists. `docs/todo/README.md` is the overview: one line each, what and why, in priority order. An item that needs more (a plan, research, questions for me) gets its own `docs/todo/<name>.md`, linked from its line. Record out-of-scope findings during a task here instead of doing them on the side. The change that finishes an item moves its behaviour to the feature doc and its qualifying decisions to ADRs, then deletes the item and its doc. Code `TODO` comments only note local issues at the definition.
-- **Skills**: repeatable multi-step procedures.
-- **Rules**: Keep always-loaded files minimal (use one-line pointers for niche details). Submodule knowledge lives in the submodule; team knowledge never lives only in personal files. Document current state (reasons, conventions, gotchas—not history or lookup-able output); date only external observations. Update or delete stale docs in the same change that alters behavior, and report any doc-code contradictions. Use auto memory only as a last resort; ask when placement is ambiguous.
+- **Skills**: repeatable multi-step procedures that rely on the global instructions instead of restating them.
+- **Rules**: Keep always-loaded files minimal (use one-line pointers for niche details). Submodule knowledge lives in the submodule; team knowledge never lives only in personal files (workspace `AGENTS.md`, local notes, auto memory). Document current state (reasons, conventions, gotchas—not history or lookup-able output); date only external observations. Update or delete stale docs in the same change that alters behavior, and report any doc-code contradictions. Use auto memory only as a last resort; ask when placement is ambiguous.
 
 ## Git
 

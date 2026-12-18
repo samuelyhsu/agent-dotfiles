@@ -77,7 +77,7 @@ flowchart TD
 - clang-tidy 的结果依赖标准库实现。2026-12-16 观察到：project_template_cpp 在 Windows 上用 MSVC 的 STL 跑 clang-tidy 21.1.8，`apps/crc16file/main.cpp` 报出 bugprone-exception-escape、misc-include-cleaner、misc-const-correctness 三条；同一份代码在 Linux（libstdc++）上的结果没有在本机验证。
 - 没有 CI 兜底：构建、测试和慢检查只靠 AGENTS.md 的完成标准和 worktree 合入检查在本地跑。
 - markdownlint 只提示、不拦截：规则都设为 warning，pre-commit 默认不显示；用 `pre-commit run markdownlint-cli2 --verbose --files <路径>` 查看。
-- 本 skill 只随个人的全局配置部署，不随目标仓库分发。目标仓库里没有任何地方引用它，团队成员没有这个 skill 也能用仓库里的钩子和文档。
+- 本 skill 随本仓库部署给团队成员，不随目标仓库分发；目标仓库也不复述全局指令和 skill 里的规则。没部署本仓库的贡献者能用目标仓库里的钩子和文档，但读不到这些规则。
 
 ## 决策
 
@@ -85,9 +85,9 @@ flowchart TD
 
 - **用 skill 取代模板仓库**：模板仓库靠 git `template` remote 合并来同步，派生项目改过的文件每次都要三方合并，而且只适用于从模板创建出来的仓库。skill 对任意仓库按资产逐项比对，重跑就能补齐差异，不需要共享 git 历史。
 - **不迁旧工作流**：旧模板的 `tools/worktree.py`、`task-start`/`task-finish` 和 `.tasks/` 链接由全局 worktree-task skill 取代；在目标仓库里遇到时提议删除。
-- **不建 CLAUDE.md**：Claude Code 只在工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 时才读 AGENTS.md（2026-12-16 查阅 <https://code.claude.com/docs/en/memory>）。不建 CLAUDE.md，三个工具就读同一份规则。代价是谁新建一个 CLAUDE.md，Claude Code 就看不到 AGENTS.md 了，所以目标仓库的 AGENTS.md「约束」里写明了这一点。上级目录（工作区）已有 CLAUDE.md 时不删仓库里只含 `@AGENTS.md` 的 CLAUDE.md：此时 Claude Code 只读 CLAUDE.md，靠这个导入才读到 AGENTS.md（同一页文档，2026-12-17 查阅）。
+- **不建 CLAUDE.md**：Claude Code 只在工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 时才读 AGENTS.md（2026-12-16 查阅 <https://code.claude.com/docs/en/memory>）。不建 CLAUDE.md，三个工具就读同一份规则。代价是谁新建一个 CLAUDE.md，Claude Code 就看不到 AGENTS.md 了，所以全局指令写明不新建。上级目录（工作区）已有 CLAUDE.md 时不删仓库里只含 `@AGENTS.md` 的 CLAUDE.md：此时 Claude Code 只读 CLAUDE.md，靠这个导入才读到 AGENTS.md（同一页文档，2026-12-17 查阅）。
 - **骨架一次建全，并用勘察结果填实**：只放标题和说明的空文件会长期空着，agent 也会读到没有信息的文件；填实后当天就能靠它把控项目。缺的特性文档不在适配时写完，一次审不过来，记进待办逐篇写。
-- **文档规则不写进目标仓库**：布局和工作流的规则只在全局提示词和各 skill 里，目标仓库只放文档本身和 AGENTS.md 里的指针，免得每个仓库一份副本、改规则时逐个重跑。
+- **通用规则不写进目标仓库**：团队成员都从本仓库部署全局提示词和各 skill，文档布局、工作流，以及格式交给提交钩子、不建 CLAUDE.md 这类每个仓库都一样的规则只写在那里，目标仓库只放文档本身、AGENTS.md 里的指针和仓库自己的规定，免得每个仓库一份副本、改规则时逐个重跑。
 - **旧文档搬进新布局，不原地保留**：新文档按全局规则写进 `docs/features/`，旧文档留在外面就长期两套并存。正文和章节号不动，因为代码注释按章节号引用。
 - **文档在工具提交之后才动**：全量格式化的提交里只有格式改动，迁移提交里只有移动和引用修正，两者都好审。
 - **语言写进目标仓库的 AGENTS.md，选中文也写**：全局提示词固定用中文，只认仓库自己写明的例外，不写明的英文仓库会中英混杂。仓库不留版本标记，选了中文却不写，重跑时会再问一遍。

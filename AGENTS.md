@@ -1,12 +1,12 @@
 # AGENTS.md
 
-本仓库是用户在所有机器上的全局 agent 指令、自写 skills 和工具偏好配置的唯一来源；`sync.py` 把它们渲染并部署到本机各工具目录。用法与目录说明见 [README.md](README.md)，部署清单（什么源写到哪里）见 [aimgr/targets.py](aimgr/targets.py)。
+本仓库是团队共用的全局 agent 指令、自写 skills 和工具偏好配置的唯一来源；每位成员在自己的每台机器上用 `sync.py` 把它们渲染并部署到各工具目录。用法与目录说明见 [README.md](README.md)，部署清单（什么源写到哪里）见 [aimgr/targets.py](aimgr/targets.py)。
 
 ## 改哪里
 
 | 要改的东西 | 位置 |
 | --- | --- |
-| 全局提示词（三个工具共用，含按工具/OS 的条件块） | `prompts/global.md`；改动前先征得用户同意，它就是用户的全局指令 |
+| 全局提示词，即团队共用的全局指令（三个工具共用，含按工具/OS 的条件块） | `prompts/global.md` |
 | 自写 skill | `skills/<name>/`；frontmatter 必须同时有 `name`（等于目录名）和 `description`，三个工具才都认 |
 | worktree 任务（槽位引擎、任务流程） | `skills/worktree-task/`；改之前读 [docs/features/worktree-task.md](docs/features/worktree-task.md) |
 | 仓库的 AI 工作流适配（规则入口、格式门禁、合入检查、语言包） | `skills/ai-project-setup/`；改之前读 [docs/features/ai-project-setup.md](docs/features/ai-project-setup.md) |
@@ -18,7 +18,7 @@
 | 打算做、还没做的事 | [docs/todo/README.md](docs/todo/README.md) |
 | 提示词和 skill 的中文译文（只给用户阅读，不部署） | `docs/zh/`，按源路径镜像；改了 `prompts/global.md` 或 `skills/` 下的英文 Markdown，就在同一改动里更新对应译文 |
 
-语言：`prompts/global.md` 和 skill 的指令文件（`SKILL.md`、`reference.md` 等）用英文写；skill 的 `assets/`、代码注释、其余文档和 commit 用中文。
+语言：`prompts/global.md` 和 skill 的指令文件（`SKILL.md`、`reference.md` 等，不含 `assets/`）用英文写。
 
 改的永远是仓库里的源；`~` 下的目标文件是生成物。目标里有用户想保留的改动时，把它移植回源文件，而不是在目标上继续改。
 
@@ -30,7 +30,6 @@
 
 ## 容易踩的坑
 
-- 仓库根目录不放 CLAUDE.md：有它 Claude Code 就不直接读本文件（官方文档 <https://code.claude.com/docs/en/memory>，2026-12-17 查阅）。
 - Claude Code 注入 CLAUDE.md 前会删掉块级 HTML 注释：要让 agent 看到的内容写成正文。模板的 `<!-- @if -->` 行渲染时已删除，不受影响。
 - Antigravity 会累加加载它找到的每个全局规则文件（`~/.gemini/GEMINI.md`、`~/.gemini/AGENTS.md`、`~/.gemini/config/rules/*.md` 等）：提示词只写到 `GEMINI.md` 一处，否则会重复加载。
 - 部署按字节比对：仓库统一 LF（`.gitattributes`）；`notify.ps1` 必须保留 UTF-8 BOM（Windows PowerShell 5.1 会把无 BOM 文件按 GBK 读）。

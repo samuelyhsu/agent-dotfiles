@@ -2,17 +2,17 @@
 
 ## AGENTS.md
 
-The rules file for Codex, Antigravity and Claude Code alike, loaded on every turn: keep only what most tasks need. Sections, in this order:
+The rules file for Codex, Antigravity and Claude Code alike. Sections, in this order:
 
 1. One or two lines on what the repo is, with pointers to README and ARCHITECTURE.md.
 2. **完成标准**: the exact commands that decide a change is done, per platform: build, test, and each applied pack's slow check (packs.md); plus the doc and changelog duties the repo has.
 3. **改动放哪里**: where each kind of change goes (modules, tests, scripts, dependencies, config), and conventions the layout does not show.
-4. **约束**: the base asset's bullets, then the repo's own constraints the code does not make obvious. Where the change list asked for the language, name here the one for docs, comments and commits, Chinese included, or the next run asks again.
+4. **约束**: the repo's own constraints the code does not make obvious. Where the change list asked for the language, name here the one for docs, comments and commits, Chinese included, or the next run asks again.
 5. **按需阅读**: the base asset's pointers, then one line per other doc an agent reads only for some tasks, saying when: GLOSSARY.md and each guide in `docs/guides/` among them. A pointer goes in only with the file it points at.
 
 Draft from the README, CI configs, build manifests, directory layout, an existing AGENTS.md or CLAUDE.md, and CONTRIBUTING. Every statement is a fact the repo shows or the user gave: ask the user for the rest, and write no placeholder.
 
-**CLAUDE.md**: Claude Code reads AGENTS.md only while no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists in the working directory or above it. Merge the content of `CLAUDE.md` and `.claude/CLAUDE.md` into AGENTS.md (an `@AGENTS.md` import line carries nothing), then delete them. `CLAUDE.local.md` is one person's untracked notes: show it to the user, who decides where its content goes, then delete it. When one of those files sits above the repo on this machine (a workspace's own), deleting the repo's would hide AGENTS.md from Claude Code: keep, or create, a `CLAUDE.md` holding only `@AGENTS.md`, word the base asset's CLAUDE.md bullet in AGENTS.md to match, and say why in the change list.
+**CLAUDE.md**: Claude Code reads AGENTS.md only while no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists in the working directory or above it. Merge the content of `CLAUDE.md` and `.claude/CLAUDE.md` into AGENTS.md (an `@AGENTS.md` import line carries nothing), then delete them. `CLAUDE.local.md` is one person's untracked notes: show it to the user, who decides where its content goes, then delete it. When one of those files sits above the repo on this machine (a workspace's own), deleting the repo's would hide AGENTS.md from Claude Code: keep, or create, a `CLAUDE.md` holding only `@AGENTS.md`, note in AGENTS.md 约束 that this CLAUDE.md stays and holds only the import, and say why in the change list.
 
 ## README.md
 
@@ -28,22 +28,13 @@ The global instructions' Documentation section says what each place holds. Setup
 
 ### Move
 
-Classify every Markdown file under `docs/`, and any elsewhere that plays the same part, by what it tells its reader:
-
-| It tells the reader | Goes to |
-| --- | --- |
-| how the whole system fits together | `ARCHITECTURE.md` |
-| how one feature, format or algorithm works now, even when mixed with its original plan | `docs/features/`, plus a to-do item to split out the plan |
-| how to build, test, release, debug or maintain | `docs/guides/` |
-| what is not built yet, and the research behind it; a to-do list such as `docs/TODO.md`; a To-do section of a feature doc | `docs/todo/` |
-| why one option was chosen over others | `docs/adr/` when it meets the ADR criteria, else the feature doc's 决策 section |
-| what a term means | `GLOSSARY.md` |
+Classify every Markdown file under `docs/`, and any elsewhere that plays the same part, into those places by what it tells its reader. A doc on how one feature, format or algorithm works now that still mixes in its original plan goes to `docs/features/`, plus a to-do item to split out the plan; a feature doc's To-do section moves to `docs/todo/`.
 
 - Show the whole old-to-new table in the change list: the user corrects it there.
 - `git mv` each file, then fix every reference to its old path, code comments, configs and scripts included, until `git grep` finds none. The text and the section numbers stay as they are, because code comments cite them.
 - Give every moved feature doc, and an ARCHITECTURE.md without one, its `code:` front matter, per the feature-doc and architecture-doc skills.
 - A rule of the repo that contradicts this layout (no `docs/adr/`, decisions kept elsewhere) is an item: rewrite it.
-- To-dos live in `docs/todo/` only. Where the repo's docs name an issue tracker for them, removing those docs and sections is an item, and so is copying each open issue into `docs/todo/`; closing the issues is the user's to do.
+- Where the repo's docs name an issue tracker for to-dos, removing those docs and sections is an item, and so is copying each open issue into `docs/todo/`; closing the issues is the user's to do.
 
 ### Skeleton
 
@@ -96,7 +87,7 @@ Codex and Antigravity read project skills from `.agents/skills/`; Claude Code re
 
 ## Legacy parts
 
-Parts of the old ai_project_template workflow, which the global worktree-task skill replaces. Each one found is an item: delete it, or move what it holds.
+Parts of the old ai_project_template workflow, which the global worktree-task skill replaces, and text older versions of this skill wrote that the global instructions now hold. Each one found is an item: delete it, or move what it holds.
 
 - `tools/worktree.py` and its tests (`tools/tests/test_worktree.py`, and `tools/tests/` once nothing else is in it).
 - The project skills `task-start` and `task-finish`.
@@ -104,3 +95,4 @@ Parts of the old ai_project_template workflow, which the global worktree-task sk
 - `.gitignore` lines `/.tasks` and `CLAUDE.local.md` with their comments.
 - Old `tools/worktree_config.py` keys (above).
 - Docs describing the old engine, its commands, `.tasks/` or the `git clean` exclusions for it: rewrite what still holds for the repo (releases only on `main`, for one) and drop the rest, in AGENTS.md, README, ARCHITECTURE.md and `docs/`.
+- Text older assets wrote that the global instructions now hold, compared by meaning: in AGENTS.md, the 约束 bullets on leaving formatting to the pre-commit hooks and on creating no CLAUDE.md (a CLAUDE.md that only imports AGENTS.md keeps its note), and 记下任务范围外的发现 in the `docs/todo/` pointer; the intro paragraph of `docs/todo/README.md`; 关键特性一行一个 in `docs/features/README.md`.

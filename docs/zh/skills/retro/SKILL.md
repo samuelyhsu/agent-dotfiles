@@ -22,7 +22,7 @@ python <this skill's directory>/scripts/retro.py count "<regex>" --since YYYY-MM
    - 各工具的记忆：`~/.claude/projects/*/memory/` 下的每个 `MEMORY.md`，以及 `~/.codex/memories/memory_summary.md`。同一件事出现在几个项目里，就该往上提一层；
    - `log.md`：对每个处理过的问题，用它的特征和处理日期运行 `count`。
 2. **判断**每个问题，然后才提议：
-   - 原因：复现它，或者读官方文档；没核实的原因要一直标明；
+   - 原因：复现它，或者读官方文档；
    - 代价：打开一个例子会话看。什么都没挡住的报错，出现再多次也是噪音；每个会话都要重写的绕行办法，即使从不报错也很贵；
    - 范围：本机、操作系统、跨项目的某个工具或芯片，还是某一个项目。
 

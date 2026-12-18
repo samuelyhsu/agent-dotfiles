@@ -22,7 +22,7 @@ python <this skill's directory>/scripts/retro.py count "<regex>" --since YYYY-MM
    - tool memories: each `MEMORY.md` under `~/.claude/projects/*/memory/`, and `~/.codex/memories/memory_summary.md`. The same fact in several projects belongs one layer up;
    - `log.md`: run `count` with each handled problem's signature and the date it was handled.
 2. **Judge** each problem before proposing anything:
-   - cause: reproduce it or read the official docs; an unverified cause stays marked as such;
+   - cause: reproduce it or read the official docs;
    - cost: open an example session. An error that stops nothing is noise however often it shows, and a workaround rewritten in every session is expensive though nothing fails;
    - scope: this machine, the OS, a tool or chip across projects, or one project.
 

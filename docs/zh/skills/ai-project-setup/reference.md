@@ -4,17 +4,17 @@
 
 ## AGENTS.md
 
-Codex、Antigravity 和 Claude Code 共用的规则文件，每轮都加载：只放多数任务需要的内容。各节按这个顺序：
+Codex、Antigravity 和 Claude Code 共用的规则文件。各节按这个顺序：
 
 1. 一两行说明仓库是什么，附 README 和 ARCHITECTURE.md 的指针。
 2. **完成标准**：判定一处改动完成的确切命令，按平台分：构建、测试，以及每个已应用语言包的慢检查（packs.md）；再加上仓库对文档和 changelog 的要求。
 3. **改动放哪里**：每类改动放在哪里（模块、测试、脚本、依赖、配置），以及目录结构看不出来的约定。
-4. **约束**：base 资产里的列表项，然后是仓库自己的、代码看不出来的约束。改动清单里问过语言的仓库，在这里写明文档、注释和 commit 用哪种语言；用户选中文也写，否则重跑时会再问一遍。
+4. **约束**：仓库自己的、代码看不出来的约束。改动清单里问过语言的仓库，在这里写明文档、注释和 commit 用哪种语言；用户选中文也写，否则重跑时会再问一遍。
 5. **按需阅读**：base 资产里的指针，然后是其他只在部分任务里才读的文档，每篇一行，写明什么时候读，包括 GLOSSARY.md 和 `docs/guides/` 里的每篇指南。指针只和它指向的文件一起加入。
 
 依据 README、CI 配置、构建清单、目录结构、已有的 AGENTS.md 或 CLAUDE.md、CONTRIBUTING 起草。每一句都是仓库里看得到或用户给出的事实：其余的问用户，不写占位内容。
 
-**CLAUDE.md**：只有工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md` 或 `CLAUDE.local.md` 时，Claude Code 才读 AGENTS.md。把 `CLAUDE.md` 和 `.claude/CLAUDE.md` 的内容并入 AGENTS.md（`@AGENTS.md` 这一行导入不带任何内容），然后删掉它们。`CLAUDE.local.md` 是个人的、未跟踪的笔记：拿给用户看，由用户决定其内容去哪里，然后删掉它。本机上仓库的上级目录里有这些文件之一时（某个工作区自己的），删掉仓库的 CLAUDE.md 会让 Claude Code 看不到 AGENTS.md：保留或新建一个只含 `@AGENTS.md` 的 `CLAUDE.md`，相应改写 AGENTS.md 里来自 base 资产的那条 CLAUDE.md 约束，并在改动清单里说明原因。
+**CLAUDE.md**：只有工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md` 或 `CLAUDE.local.md` 时，Claude Code 才读 AGENTS.md。把 `CLAUDE.md` 和 `.claude/CLAUDE.md` 的内容并入 AGENTS.md（`@AGENTS.md` 这一行导入不带任何内容），然后删掉它们。`CLAUDE.local.md` 是个人的、未跟踪的笔记：拿给用户看，由用户决定其内容去哪里，然后删掉它。本机上仓库的上级目录里有这些文件之一时（某个工作区自己的），删掉仓库的 CLAUDE.md 会让 Claude Code 看不到 AGENTS.md：保留或新建一个只含 `@AGENTS.md` 的 `CLAUDE.md`，在 AGENTS.md「约束」里写明这个 CLAUDE.md 要保留、只放这一行导入，并在改动清单里说明原因。
 
 ## README.md
 
@@ -30,22 +30,13 @@ Codex、Antigravity 和 Claude Code 共用的规则文件，每轮都加载：�
 
 ### 迁移
 
-`docs/` 下的每个 Markdown 文件，以及别处起同样作用的，按它告诉读者什么来归类：
-
-| 它告诉读者 | 放到 |
-| --- | --- |
-| 整个系统怎样组合在一起 | `ARCHITECTURE.md` |
-| 某个功能、格式或算法现在怎样工作，即使还混着当初的方案 | `docs/features/`，另记一条待办：把方案拆出去 |
-| 怎样构建、测试、发布、调试或维护 | `docs/guides/` |
-| 还没做的东西，以及支撑它的调研；`docs/TODO.md` 这样的待办清单；功能文档的待办一节 | `docs/todo/` |
-| 为什么选了某个方案 | 满足 ADR 门槛的进 `docs/adr/`，否则进功能文档的「决策」一节 |
-| 某个术语的意思 | `GLOSSARY.md` |
+`docs/` 下的每个 Markdown 文件，以及别处起同样作用的，按它告诉读者什么，归到这些位置。讲某个功能、格式或算法现在怎样工作、还混着当初方案的，放进 `docs/features/`，另记一条待办：把方案拆出去；功能文档的待办一节移到 `docs/todo/`。
 
 - 在改动清单里列出完整的新旧路径对照表：用户在那里改正。
 - 逐个 `git mv`，再修正对旧路径的每处引用，包括代码注释、配置和脚本，直到 `git grep` 一处都找不到。正文和章节号保持原样，因为代码注释按章节号引用。
 - 迁移过来的每篇功能文档，以及还没有 `code:` 的 ARCHITECTURE.md，按 feature-doc 和 architecture-doc skill 补上 `code:` front matter。
 - 仓库自己的规则与这套布局矛盾时（不建 `docs/adr/`、决策写在别处），作为一项改写它。
-- 待办只放在 `docs/todo/`。仓库文档指定用某个 issue 跟踪系统时，删除那些文档和章节是一项，把每个未关闭的 issue 抄进 `docs/todo/` 也是一项；关闭 issue 由用户来做。
+- 仓库文档指定用某个 issue 跟踪系统记待办时，删除那些文档和章节是一项，把每个未关闭的 issue 抄进 `docs/todo/` 也是一项；关闭 issue 由用户来做。
 
 ### 骨架
 
@@ -98,7 +89,7 @@ Codex 和 Antigravity 从 `.agents/skills/` 读项目 skill；Claude Code 只读
 
 ## 遗留部件
 
-旧 ai_project_template 工作流的部件，已由全局 worktree-task skill 取代。发现的每一个都是一项：删掉它，或者把它装的东西挪走。
+旧 ai_project_template 工作流的部件，已由全局 worktree-task skill 取代；以及本 skill 旧版本写进仓库、现在由全局指令承担的文字。发现的每一个都是一项：删掉它，或者把它装的东西挪走。
 
 - `tools/worktree.py` 及其测试（`tools/tests/test_worktree.py`；`tools/tests/` 里没有别的东西时连目录一起）。
 - 项目 skill `task-start` 和 `task-finish`。
@@ -106,3 +97,4 @@ Codex 和 Antigravity 从 `.agents/skills/` 读项目 skill；Claude Code 只读
 - `.gitignore` 里的 `/.tasks` 和 `CLAUDE.local.md` 两行及其注释。
 - 旧的 `tools/worktree_config.py` 配置项（见上）。
 - 描述旧引擎、其命令、`.tasks/` 或相应 `git clean` 排除写法的文档：在 AGENTS.md、README、ARCHITECTURE.md 和 `docs/` 里，改写对仓库仍然成立的部分（比如只在 `main` 上发版），其余删掉。
+- 旧版资产写进仓库、现在由全局指令承担的文字，按含义比对：AGENTS.md「约束」里格式交给 pre-commit 钩子、不新建 CLAUDE.md 这两条（只导入 AGENTS.md 的 CLAUDE.md 留下它的说明），以及 `docs/todo/` 指针里的「记下任务范围外的发现」；`docs/todo/README.md` 开头的说明段；`docs/features/README.md` 里的「关键特性一行一个」。

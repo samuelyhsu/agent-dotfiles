@@ -28,13 +28,13 @@ code:
 5. **Cross-cutting concerns**: whichever of error handling, logging, configuration, persistence, timing and memory budgets this system has.
 6. **Decisions**: a link to the index, `docs/adr/README.md`.
 
-Material that changes often or that one lookup shows belongs elsewhere: directory listings and build commands in the README and build files, per-function behaviour in code docs.
+Per-function behaviour goes in code docs, not here.
 
 ## Write
 
 1. **Survey** the README, AGENTS.md / CLAUDE.md, `docs/`, the build manifest, entry points, and the threads, tasks and interrupt handlers; trace each main flow through the code end to end. Done when you can name the module handling every stage of every main flow.
 2. **Draft** ARCHITECTURE.md in the shape above. Every claim traces to code you read.
-3. **Decisions**: list the architecturally significant choices the code embodies (Nygard's test: structure, non-functional characteristics, dependencies, interfaces, construction techniques). For each, give the evidence, and a rationale only where code, docs or commit messages state one; mark any rationale you infer as inferred. Those that meet the global instructions' ADR criteria are ADR candidates.
+3. **Decisions**: list the architecturally significant choices the code embodies (Nygard's test: structure, non-functional characteristics, dependencies, interfaces, construction techniques). For each, give the evidence, and a rationale only where code, docs or commit messages state one. Those that meet the global instructions' ADR criteria are ADR candidates.
 4. **Stop** and hand me the draft, a file:line evidence list for its claims (in your reply, outside the doc), the ADR candidates, the features that meet the feature-doc skill's criteria but have no doc, and the questions only I can answer. After I confirm, write the ADRs (a retroactive ADR says it documents an existing decision), list the ADRs in `docs/adr/README.md` and the features in `docs/features/README.md`, and add a one-line pointer to ARCHITECTURE.md in the repo's AGENTS.md or CLAUDE.md.
 
 ## Audit
