@@ -255,13 +255,22 @@ class EngineTest(unittest.TestCase):
     def test_machine_values_defer_the_write(self):
         ctx = Context(repo=REPO, home=self.home, os="windows", env={}, local_dir=self.tmp / "local")
         with mock.patch("aimgr.machine.windows.read_cpu_sets", return_value=[]), mock.patch(
-            "aimgr.machine.windows.choose_perf_cores", return_value=("0-3", "cores")
+            "aimgr.machine.windows.choose_perf_cores", return_value=([0, 1, 2, 3], "cores")
         ):
             values, save = machine_values(ctx, out=self.out.append)
         self.assertEqual(values, {"perf_cores": "0-3", "perf_core_kind": "cores"})
+        self.assertFalse(any(line.startswith("note:") for line in self.out))
         self.assertFalse((self.tmp / "local" / "machine.toml").exists())
         save()
         self.assertEqual(machine_values(ctx, out=self.out.append), (values, None))
+
+    def test_machine_values_note_few_perf_cores(self):
+        ctx = Context(repo=REPO, home=self.home, os="windows", env={}, local_dir=self.tmp / "local")
+        with mock.patch("aimgr.machine.windows.read_cpu_sets", return_value=[]), mock.patch(
+            "aimgr.machine.windows.choose_perf_cores", return_value=([0, 1], "P-cores")
+        ):
+            machine_values(ctx, out=self.out.append)
+        self.assertTrue(any(line.startswith("note:") and "machine.toml" in line for line in self.out))
 
     def test_windows_adds_machine_section_governor_and_hook(self):
         local = self.tmp / "local"
