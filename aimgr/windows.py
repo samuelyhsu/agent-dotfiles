@@ -52,20 +52,22 @@ def format_ranges(numbers: list[int]) -> str:
     return ",".join(parts)
 
 
-def choose_perf_cores(sets: list[CpuSet]) -> tuple[str, str]:
-    """返回 (perfrun 绑定的逻辑处理器范围, 核类别描述)。
+def choose_perf_cores(sets: list[CpuSet]) -> tuple[list[int], str]:
+    """返回 (perfrun 绑定的逻辑处理器, 核类别描述)。
 
-    只在性能最高的一类核（EfficiencyClass 最大）里选，留出最后 2 个物理核给前台，但至少绑一半：
-    测试占不满最快的核，前台交互总有快核可用。只看处理器组 0，因为 perfrun 的亲和性掩码只覆盖组 0。
+    只在性能最高的一类核（EfficiencyClass 最大）里选：测试核同属一类，计时才稳，不混入慢核。
+    其他类还有至少 2 个物理核时（混合架构）绑全部快核：perfrun 只限制自己的进程树，快核被测试占满时
+    前台还有这些核可用。否则在快核里留出最后 2 个物理核给前台，但至少绑一半。
+    只看处理器组 0，因为 perfrun 的亲和性掩码只覆盖组 0。
     """
     sets = [s for s in sets if s.group == 0]
     top = max(s.efficiency for s in sets)
     fast = [s for s in sets if s.efficiency == top]
     cores = sorted({s.core for s in fast}, key=lambda c: min(s.logical for s in fast if s.core == c))
-    keep = set(cores[: max(len(cores) - 2, (len(cores) + 1) // 2)])
+    others = len({s.core for s in sets if s.efficiency != top})
+    keep = set(cores if others >= 2 else cores[: max(len(cores) - 2, (len(cores) + 1) // 2)])
     chosen = sorted(s.logical for s in fast if s.core in keep)
-    kind = "P-cores" if len({s.efficiency for s in sets}) > 1 else "cores"
-    return format_ranges(chosen), kind
+    return chosen, "P-cores" if others else "cores"
 
 
 def ensure_governor_task(ctx: Context, script: Path, restart: bool) -> str:

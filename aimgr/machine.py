@@ -11,6 +11,8 @@ from .context import Context
 from .items import write_atomic
 
 _KEYS = ("perf_cores", "perf_core_kind")
+# 绑定的逻辑处理器少于这个数时，多线程测试离实际负载太远，提示用户确认或手改。
+_FEW_PERF_CPUS = 4
 
 
 def machine_values(ctx: Context, out: Callable[[str], None]) -> tuple[dict[str, str], Callable[[], None] | None]:
@@ -32,7 +34,8 @@ def machine_values(ctx: Context, out: Callable[[str], None]) -> tuple[dict[str, 
         return {k: str(section[k]) for k in _KEYS}, None
     if not ctx.system:
         raise SystemExit(f"{path} is missing and system probing is disabled")
-    cores, kind = windows.choose_perf_cores(windows.read_cpu_sets())
+    chosen, kind = windows.choose_perf_cores(windows.read_cpu_sets())
+    cores = windows.format_ranges(chosen)
     text = (
         "# Detected by sync.py on first run; edit to override. Not committed.\n"
         "[windows]\n"
@@ -40,4 +43,6 @@ def machine_values(ctx: Context, out: Callable[[str], None]) -> tuple[dict[str, 
         f'perf_core_kind = "{kind}"\n'
     )
     out(f"detected perfrun cores: {kind} {cores} (saved to {path.as_posix()} when deploying)")
+    if len(chosen) < _FEW_PERF_CPUS:
+        out(f"note: perfrun gets only {len(chosen)} logical processor(s); edit perf_cores in {path.as_posix()} to override")
     return {"perf_cores": cores, "perf_core_kind": kind}, lambda: write_atomic(path, text.encode("utf-8"))
