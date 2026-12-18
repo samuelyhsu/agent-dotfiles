@@ -26,7 +26,7 @@ python <this skill's directory>/scripts/worktree.py <command>
 1. **命名**任务，一旦讨论表明它不止是小改动就命名：ASCII kebab-case，不含 `/`，同时用作分支名和记录目录名。用户没给就提议一个，并等待确认。
 2. **边讨论边记录**：把 [assets/TASK.md](../../../../skills/worktree-task/assets/TASK.md) 复制到当前 worktree 的 `scratch/tasks/<name>/task.md`，用户每定下一条目标、验收标准、范围限制或决策，就写进去，连同它所依据事实的出处。不另写规格或计划：回写和清理只覆盖这份记录。从 `docs/todo/` 开始的任务，只摘它要达成的目标和标准，其余链接到那份待办文档。
 3. **定位置**，在讨论定下要做什么之后：放进槽位，或者用户要求时放在主检出。放在主检出的，接着做第 6 步。
-4. **占用**槽位，在主检出里运行：`worktree.py take <name>` 会打印槽位路径。遇到 `no idle slot` 时问用户；同意后运行 `add --force`，再重新 `take`。每个新槽位都是另一棵完整的工作树，有自己的构建和缓存。遇到 `scratch/ is not ignored` 时问用户；同意后在主检出的 `.gitignore` 里加上 `/scratch/`，提交到 `main`，再重新 `take`。
+4. **占用**槽位，在主检出里运行：`worktree.py take <name>` 会打印槽位路径。遇到 `no idle slot` 时问用户；同意后运行 `add --force`，再重新 `take`。每个新槽位都是另一棵完整的工作树，有自己的构建和缓存。遇到 `scratch/ is not ignored` 时问用户要不要在主检出的 `.gitignore` 里加上 `/scratch/` 并提交到 `main`；同意后两件都做，再重新 `take`。
 5. **移动**记录，再**进入**槽位：把 `scratch/tasks/<name>/` 移到槽位里的同一路径，然后进入槽位。Claude Code：用 `EnterWorktree`，把 `path` 设为槽位（用 `name` 会创建另一个 worktree）。其他客户端：在槽位里开一个新会话，先读 task.md。
 6. **确认**：报告任务在哪里进行、它的分支和 task.md 的位置，把"目标与验收标准"和"范围与限制"两节给用户看，等用户确认后才写代码。确认后填写"用户确认"一行：日期和确认了什么。
 
@@ -34,20 +34,20 @@ python <this skill's directory>/scripts/worktree.py <command>
 
 ## 工作
 
-- 在任务分支上提交；主检出里的任务提交到 `main`。发布和版本号提升只在 `main` 上进行；任务分支只在它影响到的 changelog 的 `## [Unreleased]` 下添加条目。
+- 提交放在任务分支上；主检出里的任务提交到 `main`。发布和版本号提升只在 `main` 上进行；任务分支只在它影响到的 changelog 的 `## [Unreleased]` 下添加条目。
 - 在槽位里看 `main` 就地看（`git log main`）：槽位与主检出共用引用，而会话在槽位里时，Claude Code 会拒绝针对主检出或其他 worktree 的 git 命令。
-- 边做边更新 task.md：进度、决策、失败的尝试，以及每个验证结果及其对应的提交。
+- 边做边更新 task.md：进度、决策、失败的尝试，以及每个验证结果及其对应的提交，或者提交加上未提交的改动。
 - 目标、验收标准或范围需要改时，先经用户确认，再改 task.md（包括"用户确认"一行）和代码。
 
 ## 收尾
 
 1. **验证**：在任务进行的地方对照 task.md 的验收标准和仓库的完成标准（它的 AGENTS.md）验证。每个结果记入 task.md；没跑的检查要写明原因。
-2. **回写**：task.md 里每条比任务活得更久的约束、附原因的决策和坑，按文档分层写进会提交的文档、注释或测试，并从 `docs/todo/` 里删掉这个任务完成的项。完成标准：删掉 `scratch/tasks/<name>/` 不会丢失任何仍然需要的东西。
+2. **回写**：task.md 里每条比任务活得更久的约束、附原因的决策和坑，按文档分层写进仓库的文档、注释或测试，并从 `docs/todo/` 里删掉这个任务完成的项。完成标准：删掉 `scratch/tasks/<name>/` 不会丢失任何仍然需要的东西。
 3. **报告**给用户，用户只凭这份报告决定要不要合入：
    - 每条验收标准的结果和证据；
    - 哪些行为和以前不同；
    - 改了哪些文档；描述了被改代码、自己却没改的文档，逐篇说明为什么仍然成立；
    - 与"用户确认"的内容不一致的每一处；
    - 没有验证的部分和风险。
-4. **合并**槽位任务，在用户说"合入"时：在槽位里运行 `worktree.py merge -m "merge(<scope>): <what this task achieved>" -m "<acceptance results and what was not verified>"`，scope 取分支提交里用过的一个。分支改了某篇文档 front matter 里 `code:` 所列的代码，就必须也改这篇文档，否则合并在开始之前就拒绝；文档仍然成立的，加上 `--docs-unchanged "<doc>: <why it still holds>"`。退出码为 3 时，解决它打印出的问题，然后 `merge --continue -m "<how you resolved it>"`，或者 `merge --abort`。
-5. **清理**：合并成功后，或主检出里的任务已提交后，删除 `scratch/tasks/<name>/`。如果要放弃槽位任务，先问用户；然后在槽位里运行 `git switch --detach main` 和 `git branch -D <name>`，让槽位重新空闲，并删除记录。
+4. **合并**槽位任务，在用户说"合入"时：先把还没提交的改动提交到任务分支，然后在槽位里运行 `worktree.py merge -m "merge(<scope>): <what this task achieved>" -m "<acceptance results and what was not verified>"`，scope 取分支提交里用过的一个。分支改了某篇文档 front matter 里 `code:` 所列的代码，就必须也改这篇文档，否则合并在开始之前就拒绝；文档仍然成立的，加上 `--docs-unchanged "<doc>: <why it still holds>"`。退出码为 3 时，解决它打印出的问题，然后 `merge --continue -m "<how you resolved it>"`，或者 `merge --abort`。
+5. **清理**：合并成功后，或主检出里的任务已提交后，删除 `scratch/tasks/<name>/`。如果要放弃槽位任务，先问用户，因为它的工作通常还没提交，会一起丢掉；然后在槽位里运行 `git switch --discard-changes --detach main`、`git clean -fd`（被忽略的 `scratch/` 会保留）和 `git branch -D <name>`，删除记录，再用 `worktree.py status` 确认槽位已空闲。
