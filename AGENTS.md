@@ -25,7 +25,7 @@
 ## 完成标准
 
 1. `python -m unittest` 全部通过。
-2. `python sync.py --dry-run` 列出的变更恰好是本次想要的，且没有 `[modified outside repo]`。
+2. `python sync.py --dry-run` 列出的变更恰好是本次想要的，且没有 `[modified outside repo]`。在 worktree 槽位里，槽位的 `sync.py` 用的是槽位自己的 `local/` 和路径，它的 diff 不能作数，这一条合入后到主检出里验。改动只在 `aimgr/` 时可以提前验：在槽位根目录运行 `python -c "from pathlib import Path; from aimgr.context import Context; from aimgr.engine import run; run(Context.current(Path('<主检出路径>')), dry_run=True)"`，它用槽位的代码渲染主检出的源。
 3. 真正部署（不带 `--dry-run` 运行）会改写用户正在使用的 agent 配置：先把 dry-run 的 diff 给用户看，得到同意再运行。
 
 ## 容易踩的坑
