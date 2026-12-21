@@ -1,13 +1,13 @@
 ---
 name: worktree-task
-description: Development tasks beyond a small change; discuss the task into a task record, run it in a worktree slot beside the repo by default, merge it back into main through checks. Use when starting any development task other than a small change; when the user says 合入 or asks to finish or drop a slot task; or when a slot or its merge is stuck.
+description: Development tasks beyond a small change; discuss the task into a task record, run it in the main checkout or in a worktree slot beside the repo as the user picks, merge a slot task back into main through checks. Use when starting any development task other than a small change; when the user says 合入 or asks to finish or drop a slot task; or when a slot or its merge is stuck.
 ---
 
 # Worktree task
 
 A **slot** is a long-lived git worktree at `<main checkout>.worktrees/<N>/`, reused task after task. A task's branch and its record share one name.
 
-A small change, as the global instructions define it, goes straight onto `main` in the main checkout, without a record. Every other task has a record and runs in a slot, unless the user asks for the main checkout.
+A small change, as the global instructions define it, goes straight onto `main` in the main checkout, without a record. Every other task has a record and runs where the user picks: in the main checkout or in a slot.
 
 The engine lives in this skill's directory. Run it with the repo (main checkout or slot) as the working directory:
 
@@ -25,7 +25,7 @@ python <this skill's directory>/scripts/worktree.py <command>
 
 1. **Name** the task as soon as the discussion shows it is more than a small change: ASCII kebab-case without `/`, used as both branch and record directory. Propose one if the user gave none, and wait for confirmation.
 2. **Record** as you discuss: copy [assets/TASK.md](assets/TASK.md) to `scratch/tasks/<name>/task.md` in the current worktree, and write each goal, acceptance criterion, scope limit and decision into it once the user settles it, with the sources of the facts it rests on. Write no separate spec or plan: write-back and clean-up cover only this record. A task that starts from `docs/todo/` takes over only the goal and criteria it will meet, and links the to-do doc for the rest. Its `审查` line stays `不审` unless the user asks at the start for the task's change to be reviewed; then it names a `/code-review` level from `low` to `max`, `high` when the user named none.
-3. **Place** the task once the discussion has settled what to do: in a slot, or in the main checkout if the user asks for it there. For the main checkout, go on at step 6.
+3. **Place** the task once the discussion has settled what to do. Unless the user has already picked, ask them: the main checkout or a slot. Propose the main checkout when it is clean (on `main`, with empty `git status --porcelain`), otherwise a slot, naming what keeps the main checkout from being clean. For the main checkout, go on at step 6.
 4. **Take** a slot from the main checkout: `worktree.py take <name>` prints the slot path. On `no idle slot`, ask the user; once they agree, run `add --force`, then `take` again. Each new slot is another full working tree with its own build and caches. On `scratch/ is not ignored`, ask the user whether to add `/scratch/` to `.gitignore` in the main checkout and commit it on `main`; once they agree, do both, then `take` again.
 5. **Move** `scratch/tasks/<name>/` to the same path in the slot, then **enter** the slot. Claude Code: `EnterWorktree` with `path` set to the slot (`name` would create a different worktree). Other clients: a new session started in the slot, which reads task.md first.
 6. **Confirm**: report where the task runs, its branch and where task.md is, show the user its `目标与验收标准` (goal and acceptance criteria) and `范围与限制` (scope) sections and its `审查` (review) line, and write no code until the user confirms them. Then fill in its `基准提交` (base commit) line with the current `HEAD`, and its `用户确认` line: the date and what was confirmed.
