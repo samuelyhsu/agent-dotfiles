@@ -58,7 +58,7 @@ Codex、Antigravity 和 Claude Code 共用的规则文件。各节按这个顺�
 
 ## tools/worktree_config.py
 
-worktree-task skill 在任务分支进入 `main` 之前运行的合入检查。接口见 worktree-task skill 的 reference.md「Repo checks」一节。仓库有构建、测试或慢 lint 命令时创建它；什么都没有的仓库不建这个文件。
+dev-task skill 在任务分支进入 `main` 之前运行的合入检查。接口见 dev-task skill 的 reference.md「Repo checks」一节。仓库有构建、测试或慢 lint 命令时创建它；什么都没有的仓库不建这个文件。
 
 - AGENTS.md 完成标准里的每一组命令对应一个 `Check`，运行同样的命令：完成标准是源头，检查是它的可执行副本。需要前一条命令产出的命令（比如读 `compile_commands.json` 的 linter）放进后面的 `Check`，它的 `commands` 可调用对象在该检查开始时才运行。
 - `select_project_checks` 只在改动的路径可能影响某个检查时才返回它：构建输入算，文档不算。
@@ -66,10 +66,10 @@ worktree-task skill 在任务分支进入 `main` 之前运行的合入检查。�
 - 只用标准库，外加 `from worktree import Check, Die`。
 - 旧模板模型留下的文件只保留 `select_project_checks` 及其辅助函数：引擎不读其他内容（`MAX_SLOTS`、`SLOT_LIMIT_REASON`、`ENABLE_*`、`PYTHON_TEST_PATHS`、`CHANGELOG_PATHS`、`MERGE_TITLE_PATTERN`、`COMMIT_SCOPE_PATTERN`、`CHECK_MERGE_SCOPE` 都删掉）。
 
-在仓库根目录、借助 worktree-task skill 的 `scripts/` 目录，验证它能加载，且按预期选出检查：
+在仓库根目录、借助 dev-task skill 的 `scripts/` 目录，验证它能加载，且按预期选出检查：
 
 ```sh
-python -c "import sys; sys.path[:0] = ['<worktree-task>/scripts', 'tools']; from pathlib import Path; import worktree_config as c; checks = c.select_project_checks(Path.cwd(), ['<a changed path>']); [ch.check_env and ch.check_env() for ch in checks]; print([ch.name for ch in checks])"
+python -c "import sys; sys.path[:0] = ['<dev-task>/scripts', 'tools']; from pathlib import Path; import worktree_config as c; checks = c.select_project_checks(Path.cwd(), ['<a changed path>']); [ch.check_env and ch.check_env() for ch in checks]; print([ch.name for ch in checks])"
 ```
 
 ## 项目 skill
@@ -89,7 +89,7 @@ Codex 和 Antigravity 从 `.agents/skills/` 读项目 skill；Claude Code 只读
 
 ## 遗留部件
 
-旧 ai_project_template 工作流的部件，已由全局 worktree-task skill 取代；以及本 skill 旧版本写进仓库、现在由全局指令承担的文字。发现的每一个都是一项：删掉它，或者把它装的东西挪走。
+旧 ai_project_template 工作流的部件，已由全局 dev-task skill 取代；以及本 skill 旧版本写进仓库、现在由全局指令承担的文字。发现的每一个都是一项：删掉它，或者把它装的东西挪走。
 
 - `tools/worktree.py` 及其测试（`tools/tests/test_worktree.py`；`tools/tests/` 里没有别的东西时连目录一起）。
 - 项目 skill `task-start` 和 `task-finish`。

@@ -39,7 +39,7 @@
 
 ## Workflow
 
-- **Small change**: one commit, finished in this session, nothing to hand over, and external behaviour, interfaces, data formats, dependencies and architecture invariants stay as they are. Restoring documented behaviour counts as small; changing it does not, even in one line. Make a small change directly; run every other change through the worktree-task skill, where I confirm the goal, acceptance criteria and scope before you write code.
+- **Small change**: one commit, finished in this session, nothing to hand over, and external behaviour, interfaces, data formats, dependencies and architecture invariants stay as they are. Restoring documented behaviour counts as small; changing it does not, even in one line. Make a small change directly; run every other change through the dev-task skill, where I confirm the goal, acceptance criteria and scope before you write code.
 
 ## Recurring problems
 

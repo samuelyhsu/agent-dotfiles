@@ -1,6 +1,6 @@
 """worktree 槽位引擎：并行或跨会话的任务在仓库旁的 <主检出目录名>.worktrees/<N>/ 里做，再合入 main。
 
-本文件随 worktree-task skill 部署在各 agent 工具的 skills 目录里，不在被操作的仓库里：
+本文件随 dev-task skill 部署在各 agent 工具的 skills 目录里，不在被操作的仓库里：
 仓库按当前目录定位。用法见同 skill 的 SKILL.md 与 reference.md，命令见 USAGE。
 仓库唯一能定制的是合入检查：被操作仓库的 tools/worktree_config.py 里的 select_project_checks，
 本文件保持语言无关；槽位上限、标题格式、CHANGELOG 规则对所有仓库一样。

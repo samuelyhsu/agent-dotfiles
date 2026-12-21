@@ -163,10 +163,10 @@ class EngineTest(unittest.TestCase):
     def test_dry_run_shows_drift_first_summarizes_new_files_and_dedupes(self):
         self.assertEqual(self.sync(dry_run=True), 0)
         lines = "\n".join(self.out).splitlines()
-        new_file = f"+++ {(self.home / '.claude' / 'skills' / 'worktree-task').as_posix()}/SKILL.md (new file, "
+        new_file = f"+++ {(self.home / '.claude' / 'skills' / 'dev-task').as_posix()}/SKILL.md (new file, "
         self.assertTrue(any(line.startswith(new_file) for line in lines))
         self.assertFalse(any(line.startswith("+name: ") for line in lines))
-        self.assertIn("~/.agents/skills/worktree-task: same changes as ~/.claude/skills/worktree-task", lines)
+        self.assertIn("~/.agents/skills/dev-task: same changes as ~/.claude/skills/dev-task", lines)
 
         self.sync()
         state_path = self.tmp / "local" / "state.json"

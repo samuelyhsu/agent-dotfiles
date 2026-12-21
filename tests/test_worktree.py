@@ -1,4 +1,4 @@
-"""skills/worktree-task 的槽位引擎的测试。
+"""skills/dev-task 的槽位引擎的测试。
 
 每个用例在临时目录里建一个主检出（repo/）和它旁边的槽位目录（repo.worktrees/），
 以子进程从主检出或槽位运行仓库外的引擎脚本，与部署后的用法一致。
@@ -16,7 +16,7 @@ import time
 import unittest
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parent.parent / "skills" / "worktree-task"
+SKILL = Path(__file__).resolve().parent.parent / "skills" / "dev-task"
 SCRIPT = SKILL / "scripts" / "worktree.py"
 
 sys.path.insert(0, str(SCRIPT.parent))

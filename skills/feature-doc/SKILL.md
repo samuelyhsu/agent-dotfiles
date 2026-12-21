@@ -23,7 +23,7 @@ Otherwise code docs at the definitions carry it. When a case is borderline, ask 
 
 Name modules, files, types and functions so readers can symbol-search them; link to tests and other docs, never to code lines, since those links go stale.
 
-Front matter lists the code the doc describes, as repo-relative paths or globs, one per line. Audits compare against it, and the worktree-task merge refuses a branch that changes this code but not the doc, so list the code that carries the behaviour, not everything it touches:
+Front matter lists the code the doc describes, as repo-relative paths or globs, one per line. Audits compare against it, and the dev-task merge refuses a branch that changes this code but not the doc, so list the code that carries the behaviour, not everything it touches:
 
 ```yaml
 ---

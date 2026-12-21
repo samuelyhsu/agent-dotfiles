@@ -1,9 +1,9 @@
-> 中文译文，仅供阅读，不部署。源文件：[skills/worktree-task/SKILL.md](../../../../skills/worktree-task/SKILL.md)，以源文件为准。
+> 中文译文，仅供阅读，不部署。源文件：[skills/dev-task/SKILL.md](../../../../skills/dev-task/SKILL.md)，以源文件为准。
 
-- **name**：worktree-task
+- **name**：dev-task
 - **description**：小改动以外的开发任务；通过讨论把任务写成任务记录，按用户的选择在主检出或仓库旁边的 worktree 槽位里进行，槽位任务经过检查后合回 main。用于开始任何开发任务时（小改动除外）；用户说"合入"或要求完成或放弃某个槽位任务时；或者某个槽位或它的合并卡住时。
 
-# Worktree 任务
+# 开发任务
 
 **槽位**是位于 `<主检出>.worktrees/<N>/` 的长期存在的 git worktree，一个任务接一个任务地复用。任务的分支和它的记录同名。
 
@@ -24,7 +24,7 @@ python <this skill's directory>/scripts/worktree.py <command>
 ## 开始
 
 1. **命名**任务，一旦讨论表明它不止是小改动就命名：ASCII kebab-case，不含 `/`，同时用作分支名和记录目录名。用户没给就提议一个，并等待确认。
-2. **边讨论边记录**：把 [assets/TASK.md](../../../../skills/worktree-task/assets/TASK.md) 复制到当前 worktree 的 `scratch/tasks/<name>/task.md`，用户每定下一条目标、验收标准、范围限制或决策，就写进去，连同它所依据事实的出处。不另写规格或计划：回写和清理只覆盖这份记录。从 `docs/todo/` 开始的任务，只摘它要达成的目标和标准，其余链接到那份待办文档。它的"审查"一行保持"不审"，除非用户在开始时要求审查本任务的改动；那时写上 `/code-review` 的级别（`low` 到 `max`），用户没说级别就写 `high`。
+2. **边讨论边记录**：把 [assets/TASK.md](../../../../skills/dev-task/assets/TASK.md) 复制到当前 worktree 的 `scratch/tasks/<name>/task.md`，用户每定下一条目标、验收标准、范围限制或决策，就写进去，连同它所依据事实的出处。不另写规格或计划：回写和清理只覆盖这份记录。从 `docs/todo/` 开始的任务，只摘它要达成的目标和标准，其余链接到那份待办文档。它的"审查"一行保持"不审"，除非用户在开始时要求审查本任务的改动；那时写上 `/code-review` 的级别（`low` 到 `max`），用户没说级别就写 `high`。
 3. **定位置**，在讨论定下要做什么之后。用户还没选的话，问用户放主检出还是槽位。主检出干净（在 `main` 上，`git status --porcelain` 为空）时建议主检出，否则建议槽位，并说明主检出哪里不干净。放在主检出的，接着做第 6 步。
 4. **占用**槽位，在主检出里运行：`worktree.py take <name>` 会打印槽位路径。遇到 `no idle slot` 时问用户；同意后运行 `add --force`，再重新 `take`。每个新槽位都是另一棵完整的工作树，有自己的构建和缓存。遇到 `scratch/ is not ignored` 时问用户要不要在主检出的 `.gitignore` 里加上 `/scratch/` 并提交到 `main`；同意后两件都做，再重新 `take`。
 5. **移动**记录，再**进入**槽位：把 `scratch/tasks/<name>/` 移到槽位里的同一路径，然后进入槽位。Claude Code：用 `EnterWorktree`，把 `path` 设为槽位（用 `name` 会创建另一个 worktree）。其他客户端：在槽位里开一个新会话，先读 task.md。

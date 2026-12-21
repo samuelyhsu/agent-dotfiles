@@ -8,7 +8,7 @@
 | --- | --- |
 | 全局提示词，即团队共用的全局指令（三个工具共用，含按工具/OS 的条件块） | `prompts/global.md` |
 | 自写 skill | `skills/<name>/`；frontmatter 必须同时有 `name`（等于目录名）和 `description`，三个工具才都认 |
-| worktree 任务（槽位引擎、任务流程） | `skills/worktree-task/`；改之前读 [docs/features/worktree-task.md](docs/features/worktree-task.md) |
+| 开发任务（任务流程、槽位引擎） | `skills/dev-task/`；改之前读 [docs/features/dev-task.md](docs/features/dev-task.md) |
 | 仓库的 AI 工作流适配（规则入口、格式门禁、合入检查、语言包） | `skills/ai-project-setup/`；改之前读 [docs/features/ai-project-setup.md](docs/features/ai-project-setup.md) |
 | 问题复盘（候选、扫描、提醒） | `skills/retro/`；改之前读 [docs/features/retro.md](docs/features/retro.md) |
 | 每台机器都该具备的条件 | `aimgr/prereqs.py`，只检查和提示，不安装；只属于某台机器的知识写 `local/machine.md`，不提交 |

@@ -1,6 +1,6 @@
-> 中文译文，仅供阅读，不部署。源文件：[skills/worktree-task/reference.md](../../../../skills/worktree-task/reference.md)，以源文件为准。
+> 中文译文，仅供阅读，不部署。源文件：[skills/dev-task/reference.md](../../../../skills/dev-task/reference.md)，以源文件为准。
 
-# Worktree 任务参考
+# 开发任务参考
 
 引擎是本 skill 目录下的 `scripts/worktree.py`；`--help` 列出它的命令。
 

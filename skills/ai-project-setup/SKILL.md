@@ -5,7 +5,7 @@ description: Adapt a repo, new or existing, to the AI development workflow (AGEN
 
 # AI project setup
 
-Brings a repo to the state this skill's assets describe: AGENTS.md as the one rules file every agent reads, pre-commit hooks that format and check each commit, `tools/worktree_config.py` with the merge checks of the worktree-task skill, editor settings that format on save exactly as the hooks do, a docs skeleton filled from the code so that the user can steer the project without reading it, and a shared project skills directory when the repo has project skills. The same run serves a new repo, an existing one and a repo adapted by an older version of this skill: every run compares the repo against the current assets, and the repo carries no version marker.
+Brings a repo to the state this skill's assets describe: AGENTS.md as the one rules file every agent reads, pre-commit hooks that format and check each commit, `tools/worktree_config.py` with the merge checks of the dev-task skill, editor settings that format on save exactly as the hooks do, a docs skeleton filled from the code so that the user can steer the project without reading it, and a shared project skills directory when the repo has project skills. The same run serves a new repo, an existing one and a repo adapted by an older version of this skill: every run compares the repo against the current assets, and the repo carries no version marker.
 
 ## Assets
 

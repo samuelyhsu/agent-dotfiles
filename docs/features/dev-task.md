@@ -1,14 +1,14 @@
 ---
 code:
-  - skills/worktree-task/**
+  - skills/dev-task/**
   - tests/test_worktree.py
 ---
 
-# worktree 任务
+# 开发任务
 
 ## 用途
 
-给所有仓库提供同一套任务流程：小修改以外的开发任务先讨论并写任务记录，再由用户选在哪做：在主检出直接改 `main`，或者在仓库旁常驻的 worktree 槽位里做、经受控检查合入 `main`；主检出干净时建议主检出，否则建议槽位。小修改直接在主检出改 `main`，不写记录。它作为全局 skill `worktree-task` 由 `sync.py` 部署到三个工具，被操作的仓库只需在 `.gitignore` 里忽略 `/scratch/`。
+给所有仓库提供同一套任务流程：小修改以外的开发任务先讨论并写任务记录，再由用户选在哪做：在主检出直接改 `main`，或者在仓库旁常驻的 worktree 槽位里做、经受控检查合入 `main`；主检出干净时建议主检出，否则建议槽位。小修改直接在主检出改 `main`，不写记录。它作为全局 skill `dev-task` 由 `sync.py` 部署到三个工具，被操作的仓库只需在 `.gitignore` 里忽略 `/scratch/`。
 
 可观测结果：
 
@@ -17,12 +17,12 @@ code:
 - 分支改了某篇文档 `code:` 所列的代码却没改这篇文档时，合入在动任何东西之前就拒绝。
 - 任务所在工作树（主检出或槽位）的 `scratch/tasks/<任务名>/` 存放任务记录和其他过程文件，由 agent 手动删除。
 
-操作步骤、合入流程、暂停条件、配置项和限制以随 skill 部署的 [SKILL.md](../../skills/worktree-task/SKILL.md) 与 [reference.md](../../skills/worktree-task/reference.md) 为准，行为规则只在那里写全。本文写维护时才需要的：设计理由、每条不变式由哪个测试守护、只有改引擎时才要知道的约束。
+操作步骤、合入流程、暂停条件、配置项和限制以随 skill 部署的 [SKILL.md](../../skills/dev-task/SKILL.md) 与 [reference.md](../../skills/dev-task/reference.md) 为准，行为规则只在那里写全。本文写维护时才需要的：设计理由、每条不变式由哪个测试守护、只有改引擎时才要知道的约束。
 
 ## 入口与关键符号
 
-- `skills/worktree-task/scripts/worktree.py`：CLI 子命令 `status`、`add`、`take`、`merge`（`--continue`、`--abort`）。先找这些符号：`load_repo`、`load_project_checks`、`Check`、`Die`、`Paused`、`is_idle`、`scratch_ignored`、`acquire_lock`、`merge_lock_stale`、`process_alive`、`select_checks`、`check_environment`、`merge_finish`、`check_docs`、`described_code`、`changelog_misplaced`、`fetch_submodule_commits`。
-- `skills/worktree-task/assets/TASK.md`：任务记录模板。
+- `skills/dev-task/scripts/worktree.py`：CLI 子命令 `status`、`add`、`take`、`merge`（`--continue`、`--abort`）。先找这些符号：`load_repo`、`load_project_checks`、`Check`、`Die`、`Paused`、`is_idle`、`scratch_ignored`、`acquire_lock`、`merge_lock_stale`、`process_alive`、`select_checks`、`check_environment`、`merge_finish`、`check_docs`、`described_code`、`changelog_misplaced`、`fetch_submodule_commits`。
+- `skills/dev-task/assets/TASK.md`：任务记录模板。
 
 ## 流程
 
@@ -73,7 +73,7 @@ flowchart TD
 - `code:` 写成引擎读不出的列表（如 `[a, b]`）时报错，不当作没有：否则门禁悄悄失效。`code:` 后面直接跟一个值的是别的系统的字段，忽略。`test_code_list_the_merge_cannot_read_is_an_error`
 - 判断锁持有进程是否存活时不向它发信号（Windows 上 `os.kill(pid, 0)` 会发 CTRL_C_EVENT）。`test_process_alive_does_not_signal_the_process`
 
-以下规则写在 [reference.md](../../skills/worktree-task/reference.md) 或 [SKILL.md](../../skills/worktree-task/SKILL.md)（括号里是小节），这里只列守护测试：
+以下规则写在 [reference.md](../../skills/dev-task/reference.md) 或 [SKILL.md](../../skills/dev-task/SKILL.md)（括号里是小节），这里只列守护测试：
 
 - 没有本地 `main` 时任何命令都拒绝（Limits）：`test_refuses_a_repo_without_main`
 - 分支名校验（SKILL Start）：`test_take_validates_the_branch_name`
@@ -95,6 +95,7 @@ flowchart TD
 本仓库没有 `docs/adr/`，塑造本特性的取舍记在这里：
 
 - **引擎随 skill 部署**：`sync.py` 把 skill 目录原样复制到三个工具，每份自带引擎和任务模板，互不依赖，任何仓库不拷脚本就能用。团队成员都从本仓库部署它，被操作的仓库里不放引擎副本。
+- **skill 叫 dev-task，引擎仍叫 `worktree.py`**：skill 管整个任务流程，用不用 worktree 是它在开工时才定的，主检出干净时默认不用，所以名字不带 worktree；引擎和各仓库的 `tools/worktree_config.py` 只管槽位和合入，名字说的正是 worktree。
 - **开始与收尾合成一个 skill**：两者共用引擎和任务记录规则，分开只会多一条常驻的 description。
 - **仓库只能定制合入检查**：引擎不知道各语言怎么构建和测试，`select_project_checks` 是唯一扩展点；槽位上限、标题与 scope 规则、CHANGELOG 规则对所有仓库一样，免得每个仓库各写一套。分支改动的每个 `CHANGELOG.md` 都查，多应用仓库各应用的 CHANGELOG 不必另外配置。文件仍叫 `tools/worktree_config.py`，旧模板模型的仓库里已有同名文件；那里的其他配置项引擎不再读取，也不报错，ai-project-setup 适配时删掉它们。
 - **开发任务放在哪由用户每次选，主检出干净时建议主检出，否则建议槽位；讨论定下做什么之后再定**：不需要并行时，主检出省掉 take、merge，也省掉 Claude Code 每次进槽位都要弹的确认；主检出里已经有别的改动时，放进槽位就不会混在一起。「干净」只看 git，即在 `main` 上且 `git status --porcelain` 为空，由 agent 按 SKILL.md 判断，不进引擎（2026-12-21 用户拍板）。这个口径认不出另一个已经在主检出开工、但还没改文件或只做了提交的会话，所以只作为建议，由用户来选。在主检出做的代价是：没有合入检查和文档门禁；有未提交的已跟踪改动时，所有槽位的合入都会被拒绝（`main_checkout_ready`）。小修改不值得一次 take 和 merge，始终留在主检出。是不是小修改，要先知道规模和影响面才能判断，所以位置放到讨论之后再定。

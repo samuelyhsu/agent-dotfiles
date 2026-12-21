@@ -1,9 +1,9 @@
 ---
-name: worktree-task
+name: dev-task
 description: Development tasks beyond a small change; discuss the task into a task record, run it in the main checkout or in a worktree slot beside the repo as the user picks, merge a slot task back into main through checks. Use when starting any development task other than a small change; when the user says 合入 or asks to finish or drop a slot task; or when a slot or its merge is stuck.
 ---
 
-# Worktree task
+# Dev task
 
 A **slot** is a long-lived git worktree at `<main checkout>.worktrees/<N>/`, reused task after task. A task's branch and its record share one name.
 

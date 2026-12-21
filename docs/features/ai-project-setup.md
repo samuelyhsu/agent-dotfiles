@@ -14,7 +14,7 @@ code:
 - 规则只有 AGENTS.md 一份，没有 CLAUDE.md；仅当本机上仓库的上级目录有 CLAUDE.md 时，留一个只含 `@AGENTS.md` 的 CLAUDE.md。
 - 有 `.pre-commit-config.yaml`，钩子已装进 `.git/hooks/`；`.editorconfig`、`.gitattributes`、`.markdownlint.jsonc` 和 `.vscode/` 保证保存时的格式与提交时一致。
 - 文档按固定布局放：`ARCHITECTURE.md`、`GLOSSARY.md`、`docs/features/`、`docs/adr/`、`docs/todo/`，需要时有 `docs/guides/`；适配时依据代码填实，没有文档的关键特性在 `docs/features/README.md` 里标「缺」。已有文档搬进这套布局。
-- 有构建、测试或慢检查时，有 `tools/worktree_config.py`，worktree-task 合入时会跑它定义的检查。`.gitignore` 忽略 `/scratch/`。
+- 有构建、测试或慢检查时，有 `tools/worktree_config.py`，dev-task 合入时会跑它定义的检查。`.gitignore` 忽略 `/scratch/`。
 - 已有内容主要不是中文、AGENTS.md 又没写明语言的仓库，适配时由用户选定语言，写进 AGENTS.md 的「约束」。
 - 用户要求提交时，首次适配最多落下五个提交：适配本身、全量格式化、把格式化提交写进 `.git-blame-ignore-revs`、文档迁移、文档骨架。
 
@@ -54,7 +54,7 @@ flowchart TD
 - 每类文件只交给一个格式化器：prettier 只管 JSON/YAML，Markdown 归 markdownlint，JS/TS/CSS 归 Biome（`biome.jsonc` 关掉了 JSON），clang-format 限定为 `types_or: [c, c++]`，ruff-format 限定为 `types_or: [python, pyi]`。`unguarded`
 - `biome.jsonc` 里 `$schema` 的版本等于 Biome 钩子的 `rev`。`test_biome_schema_moves_with_the_hook`
 - 带 `--fix` 的 ruff-check 排在 ruff-format 之前：自动修复后的代码还要再格式化。`test_ruff_fixes_before_it_formats`
-- base 的 pre-commit-hooks 在 worktree-task 的合入检查里也要真的检查：`check-merge-conflict` 带 `--assume-in-merge`，`check-added-large-files` 带 `--enforce-all`（原因见「决策」）。`test_hooks_still_check_after_the_merge_commit`
+- base 的 pre-commit-hooks 在 dev-task 的合入检查里也要真的检查：`check-merge-conflict` 带 `--assume-in-merge`，`check-added-large-files` 带 `--enforce-all`（原因见「决策」）。`test_hooks_still_check_after_the_merge_commit`
 - 批处理文件（`.bat`、`.cmd`，扩展名不分大小写：Windows 上 git 按 `core.ignorecase` 匹配属性）是 CRLF：`gitattributes` 设 `eol=crlf`，`editorconfig` 设 `end_of_line = crlf`，`mixed-line-ending --fix=lf` 排除它们；少一处，保存或提交时就会被改回 LF。`test_batch_files_stay_crlf`
 
 ## 配置
@@ -84,7 +84,7 @@ flowchart TD
 本仓库没有 `docs/adr/`，塑造本特性的取舍记在这里：
 
 - **用 skill 取代模板仓库**：模板仓库靠 git `template` remote 合并来同步，派生项目改过的文件每次都要三方合并，而且只适用于从模板创建出来的仓库。skill 对任意仓库按资产逐项比对，重跑就能补齐差异，不需要共享 git 历史。
-- **不迁旧工作流**：旧模板的 `tools/worktree.py`、`task-start`/`task-finish` 和 `.tasks/` 链接由全局 worktree-task skill 取代；在目标仓库里遇到时提议删除。
+- **不迁旧工作流**：旧模板的 `tools/worktree.py`、`task-start`/`task-finish` 和 `.tasks/` 链接由全局 dev-task skill 取代；在目标仓库里遇到时提议删除。
 - **不建 CLAUDE.md**：Claude Code 只在工作目录及其上级都没有 `CLAUDE.md`、`.claude/CLAUDE.md`、`CLAUDE.local.md` 时才读 AGENTS.md（2026-12-16 查阅 <https://code.claude.com/docs/en/memory>）。不建 CLAUDE.md，三个工具就读同一份规则。代价是谁新建一个 CLAUDE.md，Claude Code 就看不到 AGENTS.md 了，所以全局指令写明不新建。上级目录（工作区）已有 CLAUDE.md 时不删仓库里只含 `@AGENTS.md` 的 CLAUDE.md：此时 Claude Code 只读 CLAUDE.md，靠这个导入才读到 AGENTS.md（同一页文档，2026-12-17 查阅）。
 - **骨架一次建全，并用勘察结果填实**：只放标题和说明的空文件会长期空着，agent 也会读到没有信息的文件；填实后当天就能靠它把控项目。缺的特性文档不在适配时写完，一次审不过来，记进待办逐篇写。
 - **通用规则不写进目标仓库**：团队成员都从本仓库部署全局提示词和各 skill，文档布局、工作流，以及格式交给提交钩子、不建 CLAUDE.md 这类每个仓库都一样的规则只写在那里，目标仓库只放文档本身、AGENTS.md 里的指针和仓库自己的规定，免得每个仓库一份副本、改规则时逐个重跑。
@@ -105,7 +105,7 @@ flowchart TD
 - **全量格式化单独提交，并记入 `.git-blame-ignore-revs`**：`git blame` 和 GitHub 的 blame 视图会跳过这个提交，不被纯格式改动淹没。
 - **风格文件整份覆盖，混合文件逐条合并**：风格是跨仓库统一的约定，归 skill 所有；混合文件里仓库有自己的条目（构建目录的忽略规则、本地钩子、项目专属的编辑器设置），合并时保留。风格文件里资产管不到的部分例外：没有语言包格式化的文件类型（如 Metal）在 `.editorconfig` 里的缩进、资产没配置的 markdownlint 规则，是仓库自己文件的约定而不是跨仓库的风格，覆盖掉只会让编辑器按另一种缩进改现有文件，或在文档里多出成片的提示，所以作为项目值保留。
 - **语言包与项目已有配置冲突时以 skill 为准**：同一类文件只能有一种格式化结果。例外是仓库在 skill 钩子上加的、资产没设的键，它们不改变格式化结果：`exclude`，仓库排除的第三方或生成代码不该被格式化器改写；`stages`，仓库在 `pre-commit` 之外还装了别的钩子类型时要写明，因为 pre-commit-hooks 的清单给 `trailing-whitespace`、`end-of-file-fixer`、`check-added-large-files`、`destroyed-symlinks` 写死了 stages，不跟顶层的 `default_stages`。
-- **pre-commit-hooks 的两项检查带参数**：worktree-task 提交合并时跳过钩子，之后才对合并范围跑 `pre-commit run --from-ref`；这时 git 已不在合并中、暂存区也是空的，不带 `--assume-in-merge` 的 `check-merge-conflict` 和不带 `--enforce-all` 的 `check-added-large-files` 什么都不查（pre-commit-hooks v6.0.0 源码）。代价是每次提交也查冲突标记：单独一行恰好 7 个 `=` 的 setext 标题会被误报。
+- **pre-commit-hooks 的两项检查带参数**：dev-task 提交合并时跳过钩子，之后才对合并范围跑 `pre-commit run --from-ref`；这时 git 已不在合并中、暂存区也是空的，不带 `--assume-in-merge` 的 `check-merge-conflict` 和不带 `--enforce-all` 的 `check-added-large-files` 什么都不查（pre-commit-hooks v6.0.0 源码）。代价是每次提交也查冲突标记：单独一行恰好 7 个 `=` 的 setext 标题会被误报。
 - **`.pre-commit-config.yaml` 按钩子合并，不按 `repo` 块整块替换**：仓库常在同一个钩子仓库里多启用几个钩子，整块替换会把它们删掉。
 - **skill 自己加的 `tools/worktree_config.py` 不触发 python 包**：否则没有 Python 的仓库第二次适配时多出一个语言包，首次与重跑的结果不一致。
 - **本地钩子用 `language: unsupported`**：pre-commit 4.4 起用它作 `system` 的别名，`system` 将来会被弃用（pre-commit CHANGELOG 4.4.0）。

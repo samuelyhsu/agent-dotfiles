@@ -56,7 +56,7 @@ On an adapted repo, check only that each file exists, that every doc in `docs/fe
 
 ## tools/worktree_config.py
 
-The merge checks the worktree-task skill runs before a task branch lands on `main`. Its interface is in the worktree-task skill's reference.md, section "Repo checks". Create it when the repo has build, test or slow-lint commands; a repo with none has no file.
+The merge checks the dev-task skill runs before a task branch lands on `main`. Its interface is in the dev-task skill's reference.md, section "Repo checks". Create it when the repo has build, test or slow-lint commands; a repo with none has no file.
 
 - One `Check` per group of AGENTS.md completion criteria, running the same commands: the criteria are the source, the checks their executable copy. A command that needs an earlier one's output (a linter reading `compile_commands.json`) goes in a later `Check`, whose `commands` callable runs only when that check starts.
 - `select_project_checks` returns a check only when the changed paths can affect it: build inputs, not docs.
@@ -64,10 +64,10 @@ The merge checks the worktree-task skill runs before a task branch lands on `mai
 - Standard library only, plus `from worktree import Check, Die`.
 - A file from the old template model keeps only `select_project_checks` and its helpers: the engine reads nothing else (`MAX_SLOTS`, `SLOT_LIMIT_REASON`, `ENABLE_*`, `PYTHON_TEST_PATHS`, `CHANGELOG_PATHS`, `MERGE_TITLE_PATTERN`, `COMMIT_SCOPE_PATTERN`, `CHECK_MERGE_SCOPE` go).
 
-Verify that it loads and selects as intended, from the repo root, with the worktree-task skill's `scripts/` directory:
+Verify that it loads and selects as intended, from the repo root, with the dev-task skill's `scripts/` directory:
 
 ```sh
-python -c "import sys; sys.path[:0] = ['<worktree-task>/scripts', 'tools']; from pathlib import Path; import worktree_config as c; checks = c.select_project_checks(Path.cwd(), ['<a changed path>']); [ch.check_env and ch.check_env() for ch in checks]; print([ch.name for ch in checks])"
+python -c "import sys; sys.path[:0] = ['<dev-task>/scripts', 'tools']; from pathlib import Path; import worktree_config as c; checks = c.select_project_checks(Path.cwd(), ['<a changed path>']); [ch.check_env and ch.check_env() for ch in checks]; print([ch.name for ch in checks])"
 ```
 
 ## Project skills
@@ -87,7 +87,7 @@ Codex and Antigravity read project skills from `.agents/skills/`; Claude Code re
 
 ## Legacy parts
 
-Parts of the old ai_project_template workflow, which the global worktree-task skill replaces, and text older versions of this skill wrote that the global instructions now hold. Each one found is an item: delete it, or move what it holds.
+Parts of the old ai_project_template workflow, which the global dev-task skill replaces, and text older versions of this skill wrote that the global instructions now hold. Each one found is an item: delete it, or move what it holds.
 
 - `tools/worktree.py` and its tests (`tools/tests/test_worktree.py`, and `tools/tests/` once nothing else is in it).
 - The project skills `task-start` and `task-finish`.

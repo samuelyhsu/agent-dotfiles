@@ -15,7 +15,7 @@ repos:
         # 批处理文件按 .gitattributes 在工作区里是 CRLF；core.ignorecase 时 git 也匹配大写扩展名
         exclude: (?i)\.(bat|cmd)$
       - id: check-merge-conflict
-        # 不加时只在 git 处于合并中才查；worktree-task 的合入检查在合并提交之后才跑 pre-commit，那时已不在合并中
+        # 不加时只在 git 处于合并中才查；dev-task 的合入检查在合并提交之后才跑 pre-commit，那时已不在合并中
         args: [--assume-in-merge]
       # Windows 与 macOS 的文件系统不区分大小写，只差大小写的两个文件在那里会互相覆盖
       - id: check-case-conflict

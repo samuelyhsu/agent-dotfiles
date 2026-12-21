@@ -1,4 +1,4 @@
-# Worktree task reference
+# Dev task reference
 
 The engine is `scripts/worktree.py` in this skill's directory; `--help` lists its commands.
 
