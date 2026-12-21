@@ -8,7 +8,7 @@ from unittest import mock
 
 from aimgr.context import Context
 from aimgr.engine import _aliases, _same_target, run
-from aimgr.items import FileItem, KeysItem, TreeItem, flatten
+from aimgr.items import FileItem, KeysItem, TreeItem, flatten, write_atomic
 from aimgr.machine import machine_values
 from aimgr.targets import _config
 
@@ -379,6 +379,38 @@ class FileItemTest(unittest.TestCase):
         self.assertIn("-\\ No newline at end of file", plan.diff)
         target.unlink()
         self.assertIn("(new file, 1 lines)", FileItem("claude", target, b"x").plan(None).diff)
+
+
+class WriteAtomicTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.target = self.tmp / "CLAUDE.md"
+        self.target.write_bytes(b"old")
+        sleep = mock.patch("aimgr.items.time.sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def test_a_briefly_locked_target_is_replaced_on_retry(self):
+        real_replace, calls = os.replace, []
+
+        def locked_once(src, dst):
+            calls.append(dst)
+            if len(calls) == 1:
+                raise PermissionError(13, "denied")
+            real_replace(src, dst)
+
+        with mock.patch("aimgr.items.os.replace", side_effect=locked_once):
+            write_atomic(self.target, b"new")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(self.target.read_bytes(), b"new")
+
+    def test_a_target_that_stays_locked_fails_without_leaving_the_temp_file(self):
+        with mock.patch("aimgr.items.os.replace", side_effect=PermissionError(13, "denied")):
+            with self.assertRaises(PermissionError):
+                write_atomic(self.target, b"new")
+        self.assertEqual(self.target.read_bytes(), b"old")
+        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["CLAUDE.md"])
 
 
 class TreeItemTest(unittest.TestCase):

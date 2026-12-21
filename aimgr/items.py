@@ -14,6 +14,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -77,10 +78,25 @@ def write_atomic(path: Path, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+# Windows 上替换正被别的进程短暂占用的目标会报 PermissionError，稍后就能成功：
+# 2026-12-21 部署 ~/.claude/CLAUDE.md 时遇到过，原样重试即成功。
+_REPLACE_RETRY_DELAYS = (0.1, 0.25, 0.5, 1.0)
+
+
+def _replace(src: str, dst: Path) -> None:
+    for delay in _REPLACE_RETRY_DELAYS:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            time.sleep(delay)
+    os.replace(src, dst)
 
 
 def _rmtree(path: Path) -> None:
