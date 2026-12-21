@@ -47,9 +47,8 @@ The rest lives where the global instructions' Documentation section puts it; per
 1. **Survey** the code under the feature, its tests, ARCHITECTURE.md, the ADRs and the commits that shaped it; trace every entry point to every output. Done when each section of the shape can be filled from code you read.
 2. **Draft** `docs/features/<feature>.md` in the shape above. Every claim traces to code or tests you read.
 3. **Decisions**: list the choices the feature embodies, each with its evidence, and mark those that meet the global instructions' ADR criteria as ADR candidates; give a rationale only where code, docs or commit messages state one.
-4. **Recall check**: stop and, before I open the draft, ask me to write in a few lines what the feature does and what must never break. Done when I answer or say skip.
-5. **Hand over** the draft's path; where my account and the draft disagree, each marked as my gap or the draft's error; a file:line evidence list for its claims (in your reply, outside the doc); the ADR candidates; the `unguarded` invariants; and the questions only I can answer.
-6. **Land**, after I confirm: write the ADRs (a retroactive ADR says it documents an existing decision), put the doc in its row of `docs/features/README.md`, and link it from its module in ARCHITECTURE.md's codemap, creating ARCHITECTURE.md with the architecture-doc skill first if the repo has none.
+4. **Hand over** the draft's path, a file:line evidence list for its claims (in your reply, outside the doc), the ADR candidates, the `unguarded` invariants, and the questions only I can answer.
+5. **Land**, after I confirm: write the ADRs (a retroactive ADR says it documents an existing decision), put the doc in its row of `docs/features/README.md`, and link it from its module in ARCHITECTURE.md's codemap, creating ARCHITECTURE.md with the architecture-doc skill first if the repo has none.
 
 ## Audit
 
