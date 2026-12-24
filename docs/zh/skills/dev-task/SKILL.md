@@ -1,7 +1,7 @@
 > 中文译文，仅供阅读，不部署。源文件：[skills/dev-task/SKILL.md](../../../../skills/dev-task/SKILL.md)，以源文件为准。
 
 - **name**：dev-task
-- **description**：小改动以外的开发任务；通过讨论把任务写成任务记录，按用户的选择在主检出或仓库旁边的 worktree 槽位里进行，槽位任务经过检查后合回 main。用于开始任何开发任务时（小改动除外）；用户说"合入"或要求完成或放弃某个槽位任务时；或者某个槽位或它的合并卡住时。
+- **description**：小改动以外的开发任务；通过讨论把任务写成任务记录，按用户的选择在主检出或仓库旁边的 worktree 槽位里进行，槽位任务经过检查后合回 main。用于开始任何开发任务时（小改动除外）；任何工作需要第二份检出时，如 A/B 比较的基线；用户说"合入"或要求完成或放弃某个槽位任务时；或者某个槽位或它的合并卡住时。
 
 # 开发任务
 
@@ -36,6 +36,7 @@ python <this skill's directory>/scripts/worktree.py <command>
 
 - 提交放在任务分支上；主检出里的任务提交到 `main`。发布和版本号提升只在 `main` 上进行；任务分支只在它影响到的 changelog 的 `## [Unreleased]` 下添加条目。
 - 在槽位里看 `main` 就地看（`git log main`）：槽位与主检出共用引用，而会话在槽位里时，Claude Code 会拒绝针对主检出或其他 worktree 的 git 命令。
+- A/B 比较等需要第二份检出时，在任务槽位运行 `worktree.py borrow <revision>`，在主检出加 `--for <name>`。小改动单独取一个未占用的名字。使用打印的路径并核对 HEAD。引擎优先复用能安全切换的空闲槽位，不够时自动新增临时槽位，不占常驻槽位名额。复用构建目录时先重新配置，结果保存在任务记录或自己工作树的 `scratch/` 里。
 - 边做边更新 task.md：进度、决策、失败的尝试，以及每个验证结果及其对应的提交，或者提交加上未提交的改动。
 - 目标、验收标准或范围需要改时，先经用户确认，再改 task.md（包括"用户确认"一行）和代码。
 
@@ -56,5 +57,6 @@ python <this skill's directory>/scripts/worktree.py <command>
    - 改了哪些文档；描述了被改代码、自己却没改的文档，逐篇说明为什么仍然成立；
    - 与"用户确认"的内容不一致的每一处；
    - 没有验证的部分和风险。
-5. **合并**槽位任务，在用户说"合入"时：先把还没提交的改动提交到任务分支，然后在槽位里运行 `worktree.py merge -m "merge(<scope>): <what this task achieved>" -m "<acceptance results and what was not verified>"`，scope 取分支提交里用过的一个。分支改了某篇文档 front matter 里 `code:` 所列的代码，就必须也改这篇文档，否则合并在开始之前就拒绝；文档仍然成立的，加上 `--docs-unchanged "<doc>: <why it still holds>"`。退出码为 3 时，解决它打印出的问题，然后 `merge --continue -m "<how you resolved it>"`，或者 `merge --abort`。
-6. **清理**：合并成功后，或主检出里的任务已提交后，删除 `scratch/tasks/<name>/`。如果要放弃槽位任务，先问用户，因为它的工作通常还没提交，会一起丢掉；然后在槽位里运行 `git switch --discard-changes --detach main`、`git clean -fd`（被忽略的 `scratch/` 会保留）和 `git branch -D <name>`，删除记录，再用 `worktree.py status` 确认槽位已空闲。
+5. **合并**槽位任务，在用户说"合入"时：先把还没提交的改动提交到任务分支，然后在槽位里运行 `worktree.py merge -m "merge(<scope>): <what this task achieved>" -m "<acceptance results and what was not verified>"`，scope 取分支提交里用过的一个。分支改了某篇文档 front matter 里 `code:` 所列的代码，就必须也改这篇文档，否则合并在开始之前就拒绝；文档仍然成立的，加上 `--docs-unchanged "<doc>: <why it still holds>"`。退出码为 3 时，解决它打印出的问题，然后 `merge --continue -m "<how you resolved it>"`，或者 `merge --abort`。合并成功时也会归还任务借用的槽位。它警告某个槽位仍被借用时，看它列出的内容，保存需要的，再运行它打印的 `release` 命令。
+6. **归还借用的槽位**。主检出里的任务（包括小改动）在比较结束或任务停止时运行 `worktree.py release --for <name>`，即使没有提交也要归还。槽位任务提前结束比较或取消时运行 `worktree.py release`。合入成功会自动归还剩余借用。意外中断后看 `status`，按记录继续原任务或归还它的借用。归还有问题时保留记录，只有用户同意丢弃该任务所有借用中列出的工作时才用 `--discard`。
+7. **清理**。合入成功或主检出已提交、且归还完成后删除 `scratch/tasks/<name>/`。放弃槽位任务前，先向用户确认可以丢弃该任务未提交的改动，归还借用，再在任务槽位运行 `git switch --discard-changes --detach main`、`git clean -fd`（保留被忽略的 `scratch/`）和 `git branch -D <name>`。删除记录，用 `worktree.py status` 确认槽位空闲。

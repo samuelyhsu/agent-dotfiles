@@ -5,6 +5,7 @@
 git 配置与用户的全局配置隔离，免得钩子、签名等设置影响结果。
 """
 
+import json
 import os
 import shutil
 import stat
@@ -140,6 +141,16 @@ def rmtree(path):
         shutil.rmtree(path, onerror=make_writable_and_retry)
 
 
+def link_dir(link, target):
+    """目录链接：Windows 上用不需要特殊权限的 Junction，其他系统用符号链接。"""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
 def dead_pid():
     child = subprocess.Popen([sys.executable, "-c", "pass"])
     child.wait()
@@ -227,6 +238,19 @@ class Sandbox(unittest.TestCase):
         result = self.wt("add", *args)
         self.assert_ok(result)
         return Path(result.stdout.strip())
+
+    def borrow(self, *args, cwd=None):
+        result = self.wt("borrow", *args, cwd=cwd)
+        self.assert_ok(result)
+        return Path(result.stdout.strip())
+
+    def add_submodule(self):
+        sub = self.root / "sub"
+        sub.mkdir()
+        self.git(sub, "init", "--quiet")
+        self.commit(sub, "init", {"lib.txt": "lib\n"})
+        self.git(self.main, "submodule", "--quiet", "add", str(sub), "sub")
+        self.git(self.main, "commit", "--quiet", "-m", "chore: add sub")
 
     def branch_of(self, slot):
         return self.git(slot, "branch", "--show-current")
@@ -354,17 +378,593 @@ class TakeAndAddTest(Sandbox):
         self.assertFalse(self.slots.exists())
 
     def test_add_initializes_submodules(self):
-        sub = self.root / "sub"
-        sub.mkdir()
-        self.git(sub, "init", "--quiet")
-        self.commit(sub, "init", {"lib.txt": "lib\n"})
-        self.git(self.main, "submodule", "--quiet", "add", str(sub), "sub")
-        self.git(self.main, "commit", "--quiet", "-m", "chore: add sub")
+        self.add_submodule()
 
         slot = self.add()
 
         self.assertTrue((slot / "sub" / "lib.txt").is_file())
         self.assertIn(" idle ", self.status_line("1"))
+
+
+class BorrowTest(Sandbox):
+    """任务名 ab 由 --for 给出；要用旧版本的用例先调用 second_commit。"""
+
+    def second_commit(self, files=None):
+        """main 前进一个提交，返回前一个提交。"""
+        old = self.head(self.main)
+        self.commit(self.main, "feat: change a", files or {"a.txt": "new\n"})
+        return old
+
+    def shared_data(self):
+        """主检出里不进版本库的数据目录，常被链接进槽位。"""
+        self.write(self.main / "data" / "real.csv", "precious\n")
+        return self.main / "data"
+
+    def assert_shared_data_intact(self):
+        real = self.main / "data" / "real.csv"
+        self.assertTrue(real.is_file(), "deleted through the link")
+        self.assertEqual(real.read_text("utf-8"), "precious\n")
+
+    def test_borrow_reuses_an_idle_slot_and_release_keeps_its_build_files(self):
+        old = self.second_commit({"a.txt": "new\n", ".gitignore": "/scratch/\n/build/\n"})
+        slot = self.add()
+        self.write(slot / "build" / "cache.txt", "x\n")
+
+        borrowed = self.borrow(old, "--for", "ab")
+
+        self.assertTrue(same_path(borrowed, slot))
+        self.assertEqual(self.head(slot), old)
+        self.assertFalse((self.slots / "2").exists())
+
+        self.assert_ok(self.wt("release", "--for", "ab"))
+
+        self.assertIn(" idle ", self.status_line("1"))
+        self.assertEqual(self.head(slot), self.head(self.main, "main"))
+        self.assertTrue((slot / "build" / "cache.txt").is_file())
+
+    def test_without_an_idle_slot_a_temporary_one_is_added_past_the_limit(self):
+        for name in ("feat-a", "feat-b", "feat-c"):
+            self.take(name)
+
+        borrowed = self.borrow("main", "--for", "ab")
+
+        self.assertTrue(same_path(borrowed, self.slots / "4"))
+        self.write(borrowed / "scratch" / "build.log", "x\n")
+        self.assert_ok(self.wt("release", "--for", "ab"))
+        self.assertFalse(borrowed.exists())
+        self.assertNotIn("repo.worktrees/4", self.git(self.main, "worktree", "list"))
+        self.assertEqual(sorted(p.name for p in self.slots.iterdir()), ["1", "2", "3"])
+
+    def test_temporary_slots_leave_the_limit_to_the_others(self):
+        self.borrow("main", "--for", "ab")
+
+        for name in ("feat-a", "feat-b", "feat-c"):
+            self.take(name)
+
+    def test_release_removes_the_slots_directory_it_leaves_empty(self):
+        self.borrow("main", "--for", "ab")
+
+        self.assert_ok(self.wt("release", "--for", "ab"))
+
+        self.assertFalse(self.slots.exists())
+
+    def test_a_borrowed_slot_is_not_handed_out_again(self):
+        self.add()
+        first = self.borrow("main", "--for", "ab")
+
+        second = self.borrow("main", "--for", "other")
+        taken = self.take("feat-a")
+
+        self.assertEqual(len({first, second, taken}), 3)
+        self.assert_ok(self.wt("release", "--for", "ab"))
+        self.assertIn(" idle ", self.status_line("1"))
+        self.assertIn(" borrowed ", self.status_line("2"))
+
+    def test_status_points_out_a_borrow_whose_task_is_gone(self):
+        record = self.main / "scratch" / "tasks" / "ab"
+        record.mkdir(parents=True)
+        self.borrow("main", "--for", "ab")
+
+        self.assertIn(" borrowed ", self.status_line("1"))
+        output = self.wt("status").stdout
+        self.assertIn("for ab since", output)
+        self.assertNotIn("release --for ab", output)
+
+        record.rmdir()
+        self.assertIn("release --for ab", self.wt("status").stdout)
+
+    def test_the_task_defaults_to_the_branch_of_the_slot(self):
+        self.assert_exit(self.wt("borrow", "main"), 1, "--for")
+        self.assert_exit(self.wt("release"), 1, "--for")
+        slot = self.take("feat-a")
+
+        borrowed = self.borrow("HEAD", cwd=slot)
+
+        output = self.wt("status").stdout
+        self.assertIn("for feat-a since", output)
+        self.assertNotIn("release --for feat-a", output)
+        self.assert_ok(self.wt("release", cwd=slot))
+        self.assertFalse(borrowed.exists())
+
+    def test_borrow_refuses_what_is_not_a_commit(self):
+        self.assert_exit(self.wt("borrow", "nope", "--for", "ab"), 1, "not a commit")
+        self.assertFalse(self.slots.exists())
+
+    def test_release_with_nothing_borrowed_does_nothing(self):
+        self.add()
+
+        self.assert_ok(self.wt("release", "--for", "ab"))
+
+        self.assertIn(" idle ", self.status_line("1"))
+
+    def test_merge_releases_what_the_task_borrowed(self):
+        self.add("spare")
+        slot = self.take("feat-a")
+        self.commit(slot, "feat(a): add b", {"b.txt": "b\n"})
+        reused = self.add("other")
+        self.borrow("main", cwd=slot)
+        temporary = self.borrow("main", cwd=slot)
+        kept = self.borrow("main", "--for", "ab")
+
+        self.assert_ok(self.wt("merge", "-m", "merge(a): add b", cwd=slot))
+
+        self.assertIn(" idle ", self.status_line(reused.name))
+        self.assertFalse(temporary.exists())
+        self.assertIn(" borrowed ", self.status_line(kept.name))
+
+    def test_unsaved_work_in_a_borrowed_slot_does_not_fail_the_merge(self):
+        slot = self.take("feat-a")
+        self.commit(slot, "feat(a): add b", {"b.txt": "b\n"})
+        borrowed = self.borrow("main", cwd=slot)
+        self.write(borrowed / "a.txt", "patched\n")
+
+        result = self.wt("merge", "-m", "merge(a): add b", cwd=slot)
+
+        self.assert_ok(result)
+        self.assertIn("a.txt", result.stderr)
+        self.assertIn("release --for feat-a", result.stderr)
+        self.assertTrue((self.main / "b.txt").is_file())
+        self.assertTrue(borrowed.exists())
+
+    def test_release_keeps_unsaved_work_unless_discarded(self):
+        def change(slot):
+            self.write(slot / "a.txt", "patched\n")
+
+        def add_file(slot):
+            self.write(slot / "notes.txt", "x\n")
+
+        def commit(slot):
+            self.commit(slot, "try something", {"c.txt": "c\n"})
+
+        for reuse in (True, False):
+            for make, shown in ((change, "a.txt"), (add_file, "notes.txt"), (commit, "try")):
+                with self.subTest(reuse=reuse, unsaved=shown):
+                    if reuse:
+                        self.add()
+                    slot = self.borrow("main", "--for", "ab")
+                    make(slot)
+
+                    self.assert_exit(self.wt("release", "--for", "ab"), 1, shown)
+                    self.assertIn(" borrowed ", self.status_line("1"))
+
+                    self.assert_ok(self.wt("release", "--for", "ab", "--discard"))
+                    if reuse:
+                        self.assertIn(" idle ", self.status_line("1"))
+                        self.assertEqual(self.head(slot), self.head(self.main, "main"))
+                        self.git(self.main, "worktree", "remove", str(slot))
+                    else:
+                        self.assertFalse(slot.exists())
+
+    def test_work_on_a_branch_is_not_unsaved(self):
+        slot = self.borrow("main", "--for", "ab")
+        self.git(slot, "switch", "--quiet", "-c", "keep-me")
+        tip = self.commit(slot, "try something", {"c.txt": "c\n"})
+
+        self.assert_ok(self.wt("release", "--for", "ab"))
+
+        self.assertFalse(slot.exists())
+        self.assertEqual(self.head(self.main, "keep-me"), tip)
+
+    def test_deleting_a_slot_leaves_the_targets_of_its_links_alone(self):
+        self.commit(self.main, "chore: ignore data", {".gitignore": "/scratch/\n/data/\n"})
+        data = self.shared_data()
+        slot = self.borrow("main", "--for", "ab")
+        link_dir(slot / "data", data)
+        (slot / "scratch").mkdir()
+        link_dir(slot / "scratch" / "nested", data)
+
+        self.assert_ok(self.wt("release", "--for", "ab"))
+
+        self.assertFalse(slot.exists())
+        self.assert_shared_data_intact()
+
+    def test_a_link_in_the_way_of_main_is_not_followed(self):
+        # 基线还没有 data/：把主检出的链接过去用，而 main 已经跟踪了它
+        old = self.second_commit({"data/real.csv": "committed\n"})
+        self.write(self.main / "data" / "real.csv", "precious\n")
+        self.add()
+        slot = self.borrow(old, "--for", "ab")
+        self.write(self.main / ".git" / "info" / "exclude", "/data\n")
+        link_dir(slot / "data", self.main / "data")
+
+        self.assert_exit(self.wt("release", "--for", "ab"), 1, "in the way")
+        self.assert_shared_data_intact()
+
+        self.assert_ok(self.wt("release", "--for", "ab", "--discard"))
+        self.assert_shared_data_intact()
+        self.assertEqual((slot / "data" / "real.csv").read_text("utf-8"), "committed\n")
+        self.assertIn(" idle ", self.status_line("1"))
+
+    def test_a_link_replacing_a_tracked_folder_is_not_written_through(self):
+        # 让基线用主检出的那份数据：把已跟踪的目录换成链接
+        self.commit(self.main, "feat: track data", {"data/real.csv": "old\n"})
+        old = self.second_commit({"data/real.csv": "committed\n"})
+        data = self.shared_data()
+        self.write(data / "extra.csv", "untracked\n")
+        self.add()
+        slot = self.borrow(old, "--for", "ab")
+        rmtree(slot / "data")
+        link_dir(slot / "data", data)
+
+        self.assertEqual(self.wt("release", "--for", "ab").returncode, 1)
+        self.assert_ok(self.wt("release", "--for", "ab", "--discard"))
+
+        self.assert_shared_data_intact()
+        self.assertTrue((data / "extra.csv").is_file())
+        self.assertEqual((slot / "data" / "real.csv").read_text("utf-8"), "committed\n")
+        self.assertIn(" idle ", self.status_line("1"))
+
+    def test_borrow_leaves_a_slot_alone_with_a_link_over_a_tracked_folder(self):
+        old = self.commit(self.main, "feat: track data", {"data/real.csv": "old\n"})
+        self.commit(self.main, "feat: new data", {"data/real.csv": "precious\n"})
+        slot = self.add()
+        rmtree(slot / "data")
+        link_dir(slot / "data", self.main / "data")
+
+        borrowed = self.borrow(old, "--for", "ab")
+
+        self.assertFalse(same_path(borrowed, slot))
+        self.assert_shared_data_intact()
+
+    def test_borrow_leaves_a_slot_alone_whose_ignored_files_it_would_overwrite(self):
+        old = self.commit(self.main, "feat: track data", {"data/real.csv": "old\n"})
+        self.git(self.main, "rm", "--quiet", "-r", "data")
+        self.commit(self.main, "chore: ignore data", {".gitignore": "/scratch/\n/data/\n"})
+        data = self.shared_data()
+        slot = self.add()
+        link_dir(slot / "data", data)
+
+        borrowed = self.borrow(old, "--for", "ab")
+
+        self.assertFalse(same_path(borrowed, slot))
+        self.assert_shared_data_intact()
+        self.assertIn(" idle ", self.status_line("1"))
+
+    def test_files_only_newer_versions_ignore_are_not_unsaved_work(self):
+        self.git(self.main, "rm", "--quiet", ".gitignore")
+        self.git(self.main, "commit", "--quiet", "-m", "chore: drop gitignore")
+        old = self.second_commit({".gitignore": "/scratch/\n/build/\n"})
+        slot = self.add()
+        record = slot / "scratch" / "tasks" / "earlier" / "task.md"
+        self.write(record, "x\n")
+        self.borrow(old, "--for", "ab")
+        self.write(slot / "build" / "out.txt", "x\n")
+
+        self.assert_ok(self.wt("release", "--for", "ab"))
+        self.assertIn(" idle ", self.status_line("1"))
+
+        self.borrow(old, "--for", "ab")
+        self.write(slot / "notes.txt", "x\n")
+        self.assert_ok(self.wt("release", "--for", "ab", "--discard"))
+        self.assertFalse((slot / "notes.txt").exists())
+        self.assertTrue(record.is_file())
+
+    def test_borrow_across_a_change_of_submodules(self):
+        before = self.head(self.main)
+        self.add_submodule()
+        slot = self.add()
+
+        self.borrow(before, "--for", "ab")
+        temporary = self.borrow("main", "--for", "ab")
+        self.assertTrue((temporary / "sub" / "lib.txt").is_file())
+
+        self.assert_ok(self.wt("release", "--for", "ab"))
+
+        self.assertIn(" idle ", self.status_line("1"))
+        self.assertTrue((slot / "sub" / "lib.txt").is_file())
+        self.assertFalse(temporary.exists())
+
+    def test_unsaved_work_in_a_submodule_counts(self):
+        self.add_submodule()
+        slot = self.add()
+        self.borrow("main", "--for", "ab")
+        self.write(slot / "sub" / "lib.txt", "patched\n")
+
+        self.assert_exit(self.wt("release", "--for", "ab"), 1, "sub")
+
+        self.assert_ok(self.wt("release", "--for", "ab", "--discard"))
+        self.assertIn(" idle ", self.status_line("1"))
+        self.assertEqual((slot / "sub" / "lib.txt").read_text("utf-8"), "lib\n")
+
+    @unittest.skipUnless(sys.platform == "win32", "only Windows locks open files")
+    def test_a_slot_in_use_is_left_whole_and_can_be_released_later(self):
+        slot = self.borrow("main", "--for", "ab")
+        self.write(slot / "scratch" / "app.log", "x\n")
+
+        with open(slot / "scratch" / "app.log", encoding="utf-8"):
+            self.assert_exit(self.wt("release", "--for", "ab"), 1, "in use")
+            self.assertTrue((slot / "a.txt").is_file())
+            self.assertIn(" borrowed ", self.status_line("1"))
+
+        self.assert_ok(self.wt("release", "--for", "ab"))
+        self.assertFalse(slot.exists())
+
+    def test_release_does_not_trust_a_removal_prefix(self):
+        file = self.slots / ".removing-7-1" / "keep.txt"
+        self.write(file, "mine\n")
+        self.assert_ok(self.wt("release", "--for", "not-borrowed"))
+        self.assertEqual(file.read_text("utf-8"), "mine\n")
+
+    def marker(self, slot):
+        return self.state_dir(slot).parent / worktree.BORROW_FILE
+
+    def test_release_finishes_an_interrupted_removal(self):
+        slot = self.borrow("HEAD", "--for", "ab")
+        record = worktree.read_borrow(slot)
+        repo = worktree.Repo(self.main, self.main, self.main / ".git")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            with mock.patch.object(worktree, "delete_path", side_effect=worktree.Die("busy")):
+                self.assertTrue(worktree.release_task(repo, "ab"))
+        self.assertFalse(slot.exists())
+        trash = self.slots / (worktree.REMOVING_PREFIX + record.borrow_id)
+        self.assertTrue(trash.is_dir())
+        self.assertIn("unfinished removal", self.wt("status").stdout)
+        self.assert_ok(self.wt("release", "--for", "other"))
+        self.assertTrue(trash.exists())
+        self.assert_ok(self.wt("release", "--for", "ab"))
+        self.assertFalse(trash.exists())
+
+    def test_locked_slot_is_not_renamed_and_can_be_released_after_unlock(self):
+        slot = self.borrow("HEAD", "--for", "ab")
+        self.git(self.main, "worktree", "lock", str(slot))
+        for _ in range(2):
+            self.assert_exit(self.wt("release", "--for", "ab"), 1, "locked")
+            self.assertTrue(self.marker(slot).is_file())
+            self.assertEqual(list(self.slots.iterdir()), [slot])
+        self.git(self.main, "worktree", "unlock", str(slot))
+        self.assert_ok(self.wt("release", "--for", "ab"))
+        self.assertEqual(self.borrow("HEAD", "--for", "other"), slot)
+
+    def test_failed_unregister_restores_the_checkout_and_registration(self):
+        slot = self.borrow("HEAD", "--for", "ab")
+        repo = worktree.Repo(self.main, self.main, self.main / ".git")
+        run_git = worktree.git
+
+        def refuse_remove(path, *args):
+            if args[:2] == ("worktree", "remove"):
+                raise worktree.Die("cannot unregister")
+            return run_git(path, *args)
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            with mock.patch.object(worktree, "git", refuse_remove):
+                self.assertIn("cannot unregister", str(worktree.release_task(repo, "ab")))
+        self.assertTrue(self.marker(slot).is_file())
+        self.assertEqual(self.head(slot), self.head(self.main))
+        self.assert_ok(self.wt("release", "--for", "ab"))
+
+    def test_truncated_or_invalid_markers_never_authorize_removal(self):
+        slot = self.add()
+        self.borrow("HEAD", "--for", "ab")
+        marker = self.marker(slot)
+        data = json.loads(marker.read_text("utf-8"))
+        for invalid in (
+            "{", "null", json.dumps(dict(data, temporary="false")),
+            json.dumps(dict(data, temporary=True)), json.dumps(dict(data, slot="another")),
+            json.dumps(dict(data, borrow_id="..")),
+        ):
+            with self.subTest(value=invalid[:20]):
+                self.write(marker, invalid)
+                result = self.wt("release", "--for", "ab", "--discard")
+                self.assert_exit(result, 1, "invalid borrow")
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertTrue(slot.exists())
+                self.assertIn("invalid borrow", self.wt("status").stdout)
+        self.write(marker, json.dumps(data))
+        self.assert_ok(self.wt("release", "--for", "ab"))
+        self.assertIn(" idle ", self.status_line(slot.name))
+
+    def test_missing_borrow_marker_does_not_free_the_slot(self):
+        slot = self.borrow("main", "--for", "ab")
+        marker = self.marker(slot)
+        original = marker.read_bytes()
+        marker.unlink()
+        self.assertIn("missing", self.status_line(slot.name))
+        self.assert_exit(self.wt("release", "--for", "ab"), 1, "invalid borrow")
+        self.assert_exit(self.wt("take", "new-task"), 1, "invalid borrow")
+        self.assertTrue(slot.is_dir())
+        marker.write_bytes(original)
+        self.assert_ok(self.wt("release", "--for", "ab"))
+
+    def test_corrupt_unrelated_marker_is_only_a_warning_after_merge(self):
+        task = self.take("tenant")
+        self.commit(task, "feat(a): add b", {"b.txt": "b\n"})
+        broken = self.borrow("main", "--for", "other")
+        valid = self.borrow("main", cwd=task)
+        self.write(self.marker(broken), "{")
+        result = self.wt("merge", "-m", "merge(a): add b", cwd=task)
+        self.assert_ok(result)
+        self.assertIn("warning:", result.stderr)
+        self.assertIn("invalid borrow", result.stderr)
+        self.assertTrue(broken.exists())
+        self.assertFalse(valid.exists())
+        self.assertTrue((self.main / "b.txt").exists())
+
+    def test_borrow_uses_the_branch_when_a_tag_has_its_name(self):
+        old = self.second_commit()
+        self.git(self.main, "tag", "main", old)
+        self.assertEqual(self.head(self.borrow("main", "--for", "ab")), self.head(self.main))
+        for rev in ("main~1", "HEAD^", "refs/tags/main"):
+            self.assertEqual(self.head(self.borrow(rev, "--for", "ab")), old)
+
+    def test_a_later_task_cannot_inherit_leftover_borrows(self):
+        slot = self.take("tenant")
+        self.commit(slot, "feat(a): add b", {"b.txt": "b\n"})
+        old = self.borrow("HEAD", cwd=slot)
+        self.write(old / "a.txt", "keep\n")
+        self.assert_ok(self.wt("merge", "-m", "merge(a): add b", cwd=slot))
+        self.assert_exit(self.wt("take", "tenant"), 1, "still borrowed")
+        self.assert_exit(self.wt("borrow", "HEAD", "--for", "tenant"), 1, "still borrowed")
+        self.assertEqual((old / "a.txt").read_text("utf-8"), "keep\n")
+        self.assert_ok(self.wt("release", "--for", "tenant", "--discard"))
+        self.take("tenant")
+
+    def test_release_reads_ownership_after_locking(self):
+        slot = self.borrow("HEAD", "--for", "ab")
+        repo = worktree.Repo(self.main, self.main, self.main / ".git")
+        acquire = worktree.acquire_lock
+
+        def interleave(*args, **kwargs):
+            self.assert_ok(self.wt("release", "--for", "ab"))
+            self.assertEqual(self.borrow("HEAD", "--for", "other"), slot)
+            self.write(slot / "other.patch", "keep\n")
+            acquire(*args, **kwargs)
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            with mock.patch.object(worktree, "acquire_lock", interleave):
+                self.assertEqual(worktree.release_task(repo, "ab"), [])
+        self.assertEqual((slot / "other.patch").read_text("utf-8"), "keep\n")
+        self.assertEqual(worktree.read_borrow(slot).task, "other")
+
+    def test_new_file_under_a_preexisting_directory_is_unsaved(self):
+        self.second_commit({".gitignore": "/scratch/\n/build/\n"})
+        slot = self.add()
+        cache = slot / "build/cache"
+        self.write(cache, "keep\n")
+        self.second_commit({".gitignore": "/scratch/\n"})
+        self.assertEqual(self.borrow("main", "--for", "ab"), slot)
+        patch = slot / "build/new.patch"
+        self.write(patch, "unsaved\n")
+        self.assert_exit(self.wt("release", "--for", "ab"), 1, "new.patch")
+        self.assertEqual(patch.read_text("utf-8"), "unsaved\n")
+        self.assertEqual(cache.read_text("utf-8"), "keep\n")
+        self.assertNotEqual(self.wt("release", "--for", "ab", "--discard").returncode, 0)
+        self.assertTrue(cache.is_file())
+        self.assertFalse(patch.exists())
+        self.assertTrue(self.marker(slot).exists())
+
+    def test_submodule_ignore_cannot_hide_local_work(self):
+        self.add_submodule()
+        slot = self.borrow("HEAD", "--for", "ab")
+        self.git(slot, "config", "submodule.sub.ignore", "all")
+        self.write(slot / "sub/lib.txt", "patch\n")
+        self.assertEqual(self.git(slot, "status", "--porcelain"), "")
+        self.assert_exit(self.wt("release", "--for", "ab"), 1, "sub")
+        self.assertEqual((slot / "sub/lib.txt").read_text("utf-8"), "patch\n")
+
+    def test_submodule_checkout_cannot_overwrite_ignored_files_or_link_targets(self):
+        remote = self.root / "sub"
+        remote.mkdir()
+        self.git(remote, "init", "--quiet")
+        self.commit(remote, "init", {"data/file": "tracked\n", "lib.txt": "lib\n"})
+        self.git(self.main, "submodule", "--quiet", "add", str(remote), "sub")
+        old = self.commit(self.main, "feat: pin old")
+        self.git(remote, "rm", "-r", "data")
+        new = self.commit(remote, "feat: ignore data", {".gitignore": "/data/\n"})
+        self.git(self.main / "sub", "fetch", "origin", "main")
+        self.git(self.main / "sub", "switch", "--detach", new)
+        self.commit(self.main, "feat: pin new")
+        first, second = self.add(), self.add()
+        self.write(first / "sub/data/file", "local\n")
+        data = self.main / "scratch/data"
+        self.write(data / "file", "precious\n")
+        link_dir(second / "sub/data", data)
+
+        borrowed = self.borrow(old, "--for", "ab")
+
+        self.assertNotIn(borrowed, (first, second))
+        self.assertEqual((borrowed / "sub/data/file").read_text("utf-8"), "tracked\n")
+        self.assertEqual((first / "sub/data/file").read_text("utf-8"), "local\n")
+        self.assertEqual((data / "file").read_text("utf-8"), "precious\n")
+        self.assert_ok(self.wt("release", "--for", "ab"))
+
+    def test_replaced_pending_directory_is_never_deleted(self):
+        slot = self.borrow("HEAD", "--for", "ab")
+        record = worktree.read_borrow(slot)
+        repo = worktree.Repo(self.main, self.main, self.main / ".git")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            with mock.patch.object(worktree, "delete_path", side_effect=worktree.Die("busy")):
+                self.assertTrue(worktree.release_task(repo, "ab"))
+        trash = worktree.removal_dir(repo, record)
+        trash.rename(self.root / "original")
+        self.write(trash / "other.txt", "keep\n")
+        self.assert_exit(self.wt("release", "--for", "ab"), 1, "different directory")
+        self.assertEqual((trash / "other.txt").read_text("utf-8"), "keep\n")
+
+    def test_record_replacement_does_not_inherit_the_previous_task(self):
+        folder = self.main / "scratch/tasks/ab"
+        folder.mkdir(parents=True)
+        slot = self.borrow("HEAD", "--for", "ab")
+        self.write(slot / "patch.txt", "keep\n")
+        folder.rename(folder.with_name("previous"))
+        folder.mkdir()
+        self.assert_exit(self.wt("release", "--for", "ab", "--discard"), 1, "different task")
+        self.assert_exit(self.wt("borrow", "main", "--for", "ab"), 1, "still borrowed")
+        self.assertEqual((slot / "patch.txt").read_text("utf-8"), "keep\n")
+
+    def test_a_git_locked_slot_is_not_lent_or_taken(self):
+        locked = self.add()
+        self.git(self.main, "worktree", "lock", str(locked))
+        self.assertNotEqual(self.borrow("main", "--for", "ab"), locked)
+        self.assertNotEqual(self.take("other"), locked)
+
+    def test_take_skips_a_link_over_a_tracked_folder(self):
+        self.commit(self.main, "feat: data", {"data/file": "old\n"})
+        slot = self.add()
+        self.commit(self.main, "feat: change", {"data/file": "new\n"})
+        data = self.main / "scratch/data"
+        self.write(data / "file", "old\n")
+        rmtree(slot / "data")
+        link_dir(slot / "data", data)
+        self.assertNotEqual(self.take("other"), slot)
+        self.assertEqual((data / "file").read_text("utf-8"), "old\n")
+
+    def test_nested_submodule_local_work_survives_release(self):
+        self.add_submodule()
+        child = self.root / "child"
+        child.mkdir()
+        self.git(child, "init", "--quiet")
+        self.commit(child, "init", {"nested.txt": "old\n"})
+        remote = self.root / "sub"
+        self.git(remote, "submodule", "--quiet", "add", str(child), "child")
+        new = self.commit(remote, "feat: add child")
+        self.git(self.main / "sub", "fetch", "origin", "main")
+        self.git(self.main / "sub", "switch", "--detach", new)
+        self.commit(self.main, "feat: pin nested")
+        slot = self.borrow("main", "--for", "ab")
+        nested = slot / "sub/child"
+        self.git(slot / "sub", "config", "submodule.child.ignore", "all")
+        self.write(nested / "nested.txt", "unsaved\n")
+        self.assert_exit(self.wt("release", "--for", "ab"), 1, "sub")
+        self.assertEqual((nested / "nested.txt").read_text("utf-8"), "unsaved\n")
+        self.git(nested, "switch", "-c", "private")
+        self.commit(nested, "private patch")
+        self.git(nested, "switch", "--detach", "HEAD^")
+        self.assert_exit(self.wt("release", "--for", "ab"), 1, "private patch")
+        self.assertTrue(nested.is_dir())
+
+    def test_main_borrows_share_only_the_same_task_id(self):
+        first = self.borrow("main", "--for", "ab")
+        other = self.borrow("main", "--for", "ab")
+        first_marker = worktree.read_borrow(first)
+        other_marker = worktree.read_borrow(other)
+        self.assertEqual(first_marker.task_id, other_marker.task_id)
+        self.assertNotEqual(first_marker.borrow_id, other_marker.borrow_id)
+        self.commit(self.main, "feat: main task", {"b": "done\n"})
+        self.assertTrue(first.exists())
+        self.assert_ok(self.wt("release", "--for", "ab"))
+        self.assertFalse(first.exists())
+        new = self.borrow("main", "--for", "ab")
+        self.assertNotEqual(first_marker.task_id, worktree.read_borrow(new).task_id)
 
 
 class MergeTest(Sandbox):
@@ -401,6 +1001,24 @@ class MergeTest(Sandbox):
         self.assertIn(" idle ", self.status_line("1"))
         self.assertFalse(self.merge_lock().exists())
         self.assertFalse(self.state_dir(slot).exists())
+
+    def test_merge_refuses_a_junction_before_switching_to_main(self):
+        self.commit(self.main, "feat: data", {"data/file": "old\n"})
+        slot = self.start_task()
+        old_tip = self.commit(self.main, "feat: update data", {"data/file": "new\n"})
+        target = self.main / "scratch/data"
+        self.write(target / "file", "old\n")
+        rmtree(slot / "data")
+        link_dir(slot / "data", target)
+
+        result = self.wt("merge", "-m", "merge(a): add b", cwd=slot)
+
+        expected = "unsafe checkout" if sys.platform == "win32" else "commit or remove"
+        self.assert_exit(result, 1, expected)
+        self.assertEqual(self.head(self.main), old_tip)
+        self.assertEqual((target / "file").read_text("utf-8"), "old\n")
+        self.assertFalse(self.merge_lock().exists())
+        self.assertEqual(self.branch_of(slot), "feat-a")
 
     def test_merge_keeps_the_task_record(self):
         slot = self.start_task()
@@ -820,12 +1438,8 @@ class MergeTest(Sandbox):
         self.assertFalse(self.merge_lock().exists())
 
     def test_unpushed_submodule_commit_reaches_the_main_checkout(self):
+        self.add_submodule()
         sub = self.root / "sub"
-        sub.mkdir()
-        self.git(sub, "init", "--quiet")
-        self.commit(sub, "init", {"lib.txt": "lib\n"})
-        self.git(self.main, "submodule", "--quiet", "add", str(sub), "sub")
-        self.git(self.main, "commit", "--quiet", "-m", "chore: add sub")
         slot = self.take("feat-a")
         # 子模块提交只在槽位的子模块仓库里，没有推送到 sub
         new = self.commit(slot / "sub", "feat: more", {"lib.txt": "lib 2\n"})

@@ -7,8 +7,11 @@
 
 引用一律写全名（refs/heads/<分支>）或用提交 SHA：短名遇到同名标签时 git 优先解析成标签。
 
-槽位「空闲」= HEAD 分离、工作区干净、不在合入中：只有刚加的槽位和合入成功后的槽位处在这个状态，
-take 只取这样的槽位。
+槽位「空闲」= HEAD 分离、工作区干净、不在合入中、没被借用：只有刚加的、合入成功后的和归还后的槽位处在这个状态，
+take 和 borrow 只取这样的槽位。
+
+借用（borrow）给任务临时检出另一个版本，如 A/B 比较的基线。借出的槽位同样是 HEAD 分离、工作区干净，
+靠槽位 git 目录里的标记与空闲槽位区分。
 
 取槽位锁和合入锁都在 git 公共目录下，各工作树看到同一份；内容为「pid|开始时间|附注」，附注是持有者的槽位。
 合入停在冲突上时脚本已经退出，锁仍归那个槽位：它的 git 目录里留着 worktree-merge/，直到 --continue 或 --abort。
@@ -16,18 +19,22 @@ take 只取这样的槽位。
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
 import types
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 # 引擎不在仓库里，提示要给出能照抄运行的完整命令
 CLI = f'python "{Path(__file__).resolve().as_posix()}"'
@@ -39,6 +46,13 @@ usage: python worktree.py <command>    (run it inside the main checkout or a slo
   add [NAME] [--force]            add a slot detached at main (default name: next number)
   take BRANCH                     take an idle slot (adding one if needed), create BRANCH there
                                   from main, print the slot path
+  borrow REV [--for TASK]         check REV out in an idle slot for TASK, print the slot path;
+                                  adds a temporary slot when none is idle. TASK defaults to the
+                                  current branch, the main checkout must name it
+  release [--for TASK] [--discard]
+                                  give back every slot TASK borrowed: temporary ones are deleted,
+                                  the others turn idle; unsaved work keeps a slot borrowed
+                                  unless --discard
   merge -m TITLE [-m BODY]...     in a slot: merge its branch into main ("merge(scope): ...")
         [--docs-unchanged "DOC: WHY"]...
                                   DOC describes code the branch changes and still holds
@@ -64,6 +78,15 @@ TAKE_LOCK = "worktree-take.lock"
 MERGE_LOCK = "worktree-merge.lock"
 # 合入状态目录，放在槽位自己的 git 目录里
 MERGE_STATE = "worktree-merge"
+# 借用标记，放在槽位自己的 git 目录里，槽位删除时随登记信息一起消失
+BORROW_FILE = "worktree-borrow.json"
+BORROW_CLAIM = "worktree-borrow.owner"
+TASK_FILE = "worktree-task-id"
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# 临时槽位删除前先改成以此开头的名字
+REMOVING_PREFIX = ".removing-"
+# Windows 目录链接（Junction）的重解析标记；Path.is_junction 要到 Python 3.12 才有
+JUNCTION_TAG = 0xA0000003
 # 建锁文件和写入内容之间有一瞬间内容为空；空了这么久还没写进去，就是持有者在这中间崩溃了
 UNREADABLE_LOCK_AGE = 10.0
 EXIT_PAUSED = 3
@@ -172,6 +195,45 @@ def lines(text):
     return [line for line in text.splitlines() if line]
 
 
+def nul_separated(text):
+    return [item for item in text.split("\0") if item]
+
+
+def is_junction(path):
+    return (
+        os.path.lexists(path)
+        and getattr(os.lstat(path), "st_reparse_tag", 0) == JUNCTION_TAG
+    )
+
+
+def is_link(path):
+    return os.path.islink(path) or is_junction(path)
+
+
+def delete_path(path):
+    """删除文件或整个目录；遇到符号链接和 Junction 只删链接本身，不碰链接目标。"""
+
+    def make_writable_and_retry(func, p, _):
+        # 只读文件（如 git 的对象文件）在 Windows 上要先去掉只读属性才删得掉
+        os.chmod(p, stat.S_IRWXU)
+        func(p)
+
+    try:
+        if is_link(path):
+            os.unlink(path)
+        elif not path.is_dir():
+            try:
+                os.unlink(path)
+            except PermissionError:
+                make_writable_and_retry(os.unlink, path, None)
+        elif sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=make_writable_and_retry)
+        else:
+            shutil.rmtree(path, onerror=make_writable_and_retry)
+    except OSError as e:
+        raise Die(f"could not delete {path}: {e}") from e
+
+
 def same_path(a, b):
     def norm(p):
         return os.path.normcase(os.path.realpath(p))
@@ -219,7 +281,10 @@ def load_repo():
     ).strip()
     if not git_ok(here, "show-ref", "--verify", "--quiet", "refs/heads/main"):
         raise Die(f"{here} has no local main branch: slots branch from and merge into main")
-    return Repo(here=here, main=worktrees(here)[0], common=Path(common))
+    repo = Repo(here=here, main=worktrees(here)[0], common=Path(common))
+    if is_link(repo.slots_dir):
+        raise Die(f"slots directory is a link: {repo.slots_dir}")
+    return repo
 
 
 def slots(repo):
@@ -235,11 +300,19 @@ def current_branch(path):
 
 
 def is_clean(path):
-    return git(path, "status", "--porcelain") == ""
+    return not slot_status(path)
+
+
+def slot_status(path):
+    return git(path, "status", "--porcelain", "--ignore-submodules=none", "--untracked-files=normal")
+
+
+def git_dir(path):
+    return Path(git(path, "rev-parse", "--absolute-git-dir").strip())
 
 
 def state_dir(path):
-    return Path(git(path, "rev-parse", "--absolute-git-dir").strip()) / MERGE_STATE
+    return git_dir(path) / MERGE_STATE
 
 
 def is_merging(path):
@@ -249,8 +322,99 @@ def is_merging(path):
         return False
 
 
+@dataclass(frozen=True)
+class Borrow:
+    task: str
+    task_id: str
+    borrow_id: str
+    since: str
+    commit: str
+    temporary: bool
+    slot: str
+    device: int
+    inode: int
+    leftovers: list[str]
+
+    @property
+    def claim(self):
+        # 标记丢失或临时属性被改写时，保留独立的归属信息，防止二次借出、错误删除。
+        return f"{self.task} {self.task_id} {self.borrow_id} {self.temporary}"
+
+    def identifies(self, path):
+        info = path.lstat()
+        return (self.device, self.inode) == (info.st_dev, info.st_ino) and not is_link(path)
+
+
+def write_atomic(path, text):
+    staging = path.with_name(f"{path.name}.{uuid4().hex}.new")
+    try:
+        staging.write_text(text, encoding="utf-8")
+        staging.replace(path)
+    finally:
+        staging.unlink(missing_ok=True)
+
+
+def parse_borrow(path):
+    # 损坏的标记不能把常驻槽位变成可删除的临时槽位。
+    try:
+        if is_link(path):
+            raise ValueError("unexpected link")
+        data = json.loads(path.read_text("utf-8"))
+        record = Borrow(**data)
+        if not (
+            SAFE_NAME.fullmatch(record.task)
+            and re.fullmatch(r"(?:slot|named)-[0-9a-f]{32}|record-[0-9a-f]+-[0-9a-f]+", record.task_id)
+            and re.fullmatch(r"[0-9a-f]{32}", record.borrow_id)
+            and SAFE_NAME.fullmatch(record.slot)
+            and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", record.commit)
+            and type(record.temporary) is bool
+            and type(record.device) is int and type(record.inode) is int
+            and isinstance(record.leftovers, list)
+            and all(isinstance(name, str) for name in record.leftovers)
+        ):
+            raise ValueError("unexpected fields")
+        datetime.fromisoformat(record.since)
+    except (TypeError, ValueError) as error:
+        raise Die(f"invalid borrow record in {path}: {error}") from error
+    return record
+
+
+def read_borrow(slot):
+    if is_link(slot):
+        raise Die(f"invalid borrow directory: {slot}")
+    admin = git_dir(slot)
+    claim = admin / BORROW_CLAIM
+    try:
+        record = parse_borrow(admin / BORROW_FILE)
+    except FileNotFoundError:
+        if os.path.lexists(claim):
+            raise Die(f"invalid borrow record for {slot}: missing {BORROW_FILE}")
+        return None
+    if record.slot != slot.name or not record.identifies(slot):
+        raise Die(f"invalid borrow record for {slot}: directory identity changed")
+    if is_link(claim) or not claim.is_file() or claim.read_bytes() != record.claim.encode("ascii"):
+        raise Die(f"invalid borrow record for {slot}: owner mismatch")
+    return record
+
+
 def is_idle(path):
-    return not current_branch(path) and is_clean(path) and not is_merging(path)
+    return (
+        not current_branch(path)
+        and is_clean(path)
+        and not is_merging(path)
+        and not (git_dir(path) / "locked").exists()
+        and read_borrow(path) is None
+    )
+
+
+def permanent_slots(repo):
+    """计入槽位上限的槽位：临时槽位随任务删除，不占名额。"""
+    out = []
+    for slot in slots(repo):
+        borrowed = read_borrow(slot)
+        if borrowed is None or not borrowed.temporary:
+            out.append(slot)
+    return out
 
 
 def sync_submodules(path):
@@ -351,6 +515,15 @@ def lock_io(operation, *args, **kwargs):
     return operation(*args, **kwargs)
 
 
+@contextmanager
+def slot_lock(repo):
+    acquire_lock(repo.take_lock, "", take_lock_stale, TAKE_LOCK_HINT)
+    try:
+        yield
+    finally:
+        release_lock(repo.take_lock)
+
+
 def acquire_lock(path, note, is_stale, hint="", poll=5.0):
     """O_CREAT|O_EXCL 建文件是原子的，建成的人拿到锁；拿不到时清掉失效的锁，否则等。"""
     content = f"{os.getpid()}|{datetime.now().isoformat(timespec='seconds')}|{note}"
@@ -400,7 +573,7 @@ def release_lock(path):
     lock_io(path.unlink, missing_ok=True)
 
 
-# ---- status / add / take ----
+# ---- status / add / take / borrow / release ----
 
 
 def cmd_status(repo):
@@ -418,8 +591,15 @@ def cmd_status(repo):
             f"merge lock: held by {holder.note} since {holder.since} (pid {holder.pid})"
         )
     for slot in slots(repo):
+        try:
+            borrowed = read_borrow(slot)
+        except (Die, OSError) as error:
+            print(f"{slot.name:<8} unavailable: {error}")
+            continue
         if is_merging(slot):
             state = "merging"
+        elif borrowed is not None:
+            state = "borrowed"
         elif is_idle(slot):
             state = "idle"
         else:
@@ -431,6 +611,16 @@ def cmd_status(repo):
         print(
             f"{slot.name:<8} {state:<8} {tree:<6} {branch:<28} +{ahead} -{behind} vs main"
         )
+        if borrowed is not None:
+            kind = "temporary, " if borrowed.temporary else ""
+            print(f"         {kind}for {borrowed.task} since {borrowed.since}")
+            if not task_exists(repo, borrowed.task):
+                print(
+                    f"         no branch or task record is named {borrowed.task}: if that"
+                    f" task is over, run {CLI} release --for {borrowed.task}"
+                )
+    for record in pending_removals(repo):
+        print(f"unfinished removal: {removal_dir(repo, record)}; run {CLI} release --for {record.task}")
     for path in worktrees(repo.here)[1:]:
         if not path.is_dir():
             print(f"missing worktree: {path} (git worktree prune)")
@@ -447,24 +637,30 @@ def scratch_ignored(path):
     return git_ok(path, "check-ignore", "--quiet", "--no-index", "scratch/")
 
 
-def add_slot(repo, name=None, force=False):
-    existing = slots(repo)
-    if len(existing) >= MAX_SLOTS and not force:
-        raise Die(
-            f"there are already {len(existing)} slots (limit {MAX_SLOTS});"
-            " each new slot creates a separate working tree and build/cache"
-            f" directory: ask the user, then run {CLI} add --force"
-        )
+def new_slot(repo, revision, name=None):
+    """新增一个 detach 在 revision 的工作树，子模块由调用方同步。"""
     if name is None:
-        numbers = [int(p.name) for p in existing if p.name.isdigit()]
+        numbers = [int(p.name) for p in slots(repo) if p.name.isdigit()]
         name = str(max(numbers, default=0) + 1)
-    elif not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
-        raise Die(f"invalid slot name: {name}")
     path = repo.slots_dir / name
     if path.exists():
         raise Die(f"{path} already exists")
     repo.slots_dir.mkdir(parents=True, exist_ok=True)
-    git(repo.here, "worktree", "add", "--quiet", "--detach", str(path), MAIN_REF)
+    git(repo.here, "worktree", "add", "--quiet", "--detach", str(path), revision)
+    return path
+
+
+def add_slot(repo, name=None, force=False):
+    count = len(permanent_slots(repo))
+    if count >= MAX_SLOTS and not force:
+        raise Die(
+            f"there are already {count} slots (limit {MAX_SLOTS});"
+            " each new slot creates a separate working tree and build/cache"
+            f" directory: ask the user, then run {CLI} add --force"
+        )
+    if name is not None and not SAFE_NAME.fullmatch(name):
+        raise Die(f"invalid slot name: {name}")
+    path = new_slot(repo, MAIN_REF, name)
     if not sync_submodules(path):
         raise Die(
             f"slot {path} was added but its submodules failed to update;"
@@ -474,11 +670,8 @@ def add_slot(repo, name=None, force=False):
 
 
 def cmd_add(repo, name, force):
-    acquire_lock(repo.take_lock, "", take_lock_stale, TAKE_LOCK_HINT)
-    try:
+    with slot_lock(repo):
         path = add_slot(repo, name, force)
-    finally:
-        release_lock(repo.take_lock)
     print(os.path.normpath(path))
 
 
@@ -486,19 +679,22 @@ def check_branch_name(repo, branch):
     # 分支名同时是任务记录的目录名
     if "/" in branch:
         raise Die(f"branch name may not contain '/': {branch}")
-    if not git_ok(repo.here, "check-ref-format", "--branch", branch):
+    if not SAFE_NAME.fullmatch(branch) or not git_ok(
+        repo.here, "check-ref-format", "--branch", branch
+    ):
         raise Die(f"invalid branch name: {branch}")
     if git_ok(repo.here, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"):
         raise Die(f"branch {branch} already exists")
 
 
 def cmd_take(repo, branch):
-    check_branch_name(repo, branch)
-    acquire_lock(repo.take_lock, "", take_lock_stale, TAKE_LOCK_HINT)
-    try:
-        slot = next((s for s in slots(repo) if is_idle(s)), None)
+    with slot_lock(repo):
+        check_branch_name(repo, branch)
+        if existing_task_id(repo, branch):
+            raise Die(f"slots are still borrowed for {branch}: run {CLI} release --for {branch}")
+        slot = reusable(repo, MAIN_REF)
         if slot is None:
-            count = len(slots(repo))
+            count = len(permanent_slots(repo))
             if count >= MAX_SLOTS:
                 raise Die(
                     f"no idle slot and already {count} slots (limit {MAX_SLOTS}):"
@@ -507,7 +703,7 @@ def cmd_take(repo, branch):
                 )
             slot = add_slot(repo)
         previous = rev(slot, "HEAD")
-        git(slot, "switch", "--quiet", "-c", branch, MAIN_REF)
+        git(slot, "switch", "--quiet", "--no-overwrite-ignore", "-c", branch, MAIN_REF)
         # 切到 main 之后才查：这时槽位里的 .gitignore 才是 main 上提交的那份
         if not scratch_ignored(slot):
             git_ok(slot, "switch", "--quiet", "--detach", previous)
@@ -517,8 +713,7 @@ def cmd_take(repo, branch):
                 " untracked files: ask the user, then add /scratch/ to .gitignore,"
                 " commit it on main and take again"
             )
-    finally:
-        release_lock(repo.take_lock)
+        write_atomic(git_dir(slot) / TASK_FILE, f"{branch} slot-{uuid4().hex}")
     # 复用的槽位还停在上次的合并提交，子模块要跟上 main
     if not sync_submodules(slot):
         raise Die(
@@ -526,6 +721,376 @@ def cmd_take(repo, branch):
             f" fix that, then run: git -C {slot} submodule update --init --recursive"
         )
     print(os.path.normpath(slot))
+
+
+def task_name(repo, given):
+    task = given if given is not None else current_branch(repo.here)
+    if task in ("", "main"):
+        raise Die("no task branch is checked out here: name the task with --for TASK")
+    if not SAFE_NAME.fullmatch(task):
+        raise Die(f"invalid task name: {task}")
+    return task
+
+
+def task_exists(repo, task):
+    return (
+        git_ok(repo.here, "show-ref", "--verify", "--quiet", f"refs/heads/{task}")
+        or (repo.main / "scratch" / "tasks" / task).is_dir()
+    )
+
+
+def owner_id(repo, task):
+    # 合入会分离 HEAD；任务标识保留到下一次 take。
+    try:
+        owner = read_text(git_dir(repo.here) / TASK_FILE)
+    except UnicodeDecodeError as error:
+        raise Die(f"invalid task identity for {task}") from error
+    if owner is not None:
+        name, _, token = owner.partition(" ")
+        if name == task:
+            if not re.fullmatch(r"slot-[0-9a-f]{32}", token):
+                raise Die(f"invalid task identity for {task}")
+            return token
+    folder = repo.main / "scratch" / "tasks" / task
+    if folder.is_dir():
+        info = folder.stat()
+        return f"record-{info.st_dev:x}-{info.st_ino:x}"
+    return None
+
+
+def pending_removals(repo):
+    for path in sorted(repo.common.glob("worktree-removal-*.json")):
+        record = parse_borrow(path)
+        if not record.temporary or path != removal_file(repo, record):
+            raise Die(f"invalid borrow removal record: {path}")
+        yield record
+
+
+def removal_file(repo, record):
+    return repo.common / f"worktree-removal-{record.borrow_id}.json"
+
+
+def removal_dir(repo, record):
+    return repo.slots_dir / f"{REMOVING_PREFIX}{record.borrow_id}"
+
+
+def existing_task_id(repo, task):
+    ids = {r.task_id for r in pending_removals(repo) if r.task == task}
+    for slot in slots(repo):
+        r = read_borrow(slot)
+        if r is not None and r.task == task:
+            ids.add(r.task_id)
+    if len(ids) > 1:
+        raise Die(f"multiple outstanding task identities for {task}")
+    return next(iter(ids), None)
+
+
+def untracked(repo, slot):
+    # 同一目录里可能既有旧缓存又有新补丁，不能用目录名代替文件清单。
+    ignore = repo.main / ".gitignore"
+    extra = [f"--exclude-from={ignore}"] if ignore.is_file() else []
+    return nul_separated(git(slot, "ls-files", "-z", "--others", "--exclude-standard", *extra))
+
+
+def tracked_junctions(slot):
+    if sys.platform != "win32":
+        return []
+    seen = set()
+    found = []
+    for name in nul_separated(git(slot, "ls-files", "-z")):
+        parts = name.split("/")
+        for i in range(1, len(parts) + 1):
+            parent = "/".join(parts[:i])
+            if parent not in seen:
+                seen.add(parent)
+                if is_junction(slot / parent):
+                    found.append(parent)
+            if parent in found:
+                break
+    return found
+
+
+def check_module(parent, child):
+    if not git_dir(child).resolve().is_relative_to(git_dir(parent).resolve() / "modules"):
+        raise Die(f"unexpected submodule repository: {child}")
+
+
+def modules(slot):
+    for entry in nul_separated(git(slot, "ls-files", "--stage", "-z")):
+        meta, path = entry.split("\t", 1)
+        if meta.startswith("160000 "):
+            child = slot / path
+            if (child / ".git").exists():
+                check_module(slot, child)
+                yield child, meta.split()[1]
+
+
+def blockers(slot, commit):
+    """Return paths Git might overwrite, including those inside initialized gitlinks."""
+    junctions = tracked_junctions(slot)
+    if junctions:
+        return junctions
+    others = {
+        os.path.normcase(path.rstrip("/"))
+        for path in nul_separated(git(slot, "ls-files", "-z", "--others", "--directory"))
+    }
+    found = []
+    for entry in nul_separated(git(slot, "ls-tree", "-r", "-z", "--full-tree", commit)):
+        meta, path = entry.split("\t", 1)
+        mode, _, oid = meta.split()
+        parts = path.split("/")
+        prefixes = ["/".join(parts[:n]) for n in range(1, len(parts) + 1)]
+        while prefixes and os.path.normcase(prefixes[0]) not in others:
+            prefixes.pop(0)
+        for prefix in prefixes:
+            target = slot / prefix
+            if not os.path.lexists(target):
+                break
+            if is_link(target) or not target.is_dir() or (mode != "160000" and prefix == path):
+                found.append(prefix)
+                break
+        else:
+            if mode != "160000":
+                continue
+            child = slot / path
+            if not child.is_dir():
+                continue
+            if not (child / ".git").exists():
+                if any(child.iterdir()):
+                    raise Die(f"cannot reuse a nonempty submodule directory: {child}")
+                continue
+            check_module(slot, child)
+            found.extend(f"{path}/{name}" for name in blockers(child, oid))
+    return list(dict.fromkeys(found))
+
+
+def reusable(repo, commit):
+    for slot in slots(repo):
+        if not SAFE_NAME.fullmatch(slot.name) or not is_idle(slot):
+            continue
+        try:
+            if not blockers(slot, commit):
+                return slot
+        except (Die, OSError) as error:
+            # 子模块里可能还没有目标提交，无法预检就另取一个槽位。
+            print(f"skipping slot {slot.name}: {error}", file=sys.stderr)
+    return None
+
+
+def resolve_revision(here, revision):
+    name = re.split(r"[~^@:]", revision, maxsplit=1)[0]
+    if name and name != "HEAD" and not name.startswith("refs/"):
+        branch = f"refs/heads/{name}"
+        if git_ok(here, "show-ref", "--verify", "--quiet", branch):
+            revision = branch + revision[len(name):]
+    result = run(
+        ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", f"{revision}^{{commit}}"],
+        here,
+    )
+    if result.returncode:
+        raise Die(f"not a commit: {revision}")
+    return result.stdout.strip()
+
+
+def cmd_borrow(repo, revision, task):
+    commit = resolve_revision(repo.here, revision)
+    with slot_lock(repo):
+        owner = owner_id(repo, task)
+        existing = existing_task_id(repo, task)
+        if existing and existing != owner and (owner or not existing.startswith("named-")):
+            raise Die(f"slots are still borrowed by a different task named {task}")
+        if not owner and git_ok(repo.main, "show-ref", "--verify", "--quiet", f"refs/heads/{task}"):
+            raise Die(f"borrow from the task slot for {task}")
+        slot = reusable(repo, commit)
+        temporary = slot is None
+        if temporary:
+            slot = new_slot(repo, commit)
+        else:
+            git(slot, "switch", "--quiet", "--no-overwrite-ignore", "--detach", commit)
+        info = slot.lstat()
+        borrowed = Borrow(
+            task=task,
+            task_id=owner or existing or f"named-{uuid4().hex}",
+            borrow_id=uuid4().hex,
+            since=datetime.now().isoformat(timespec="seconds"),
+            commit=commit,
+            temporary=temporary,
+            slot=slot.name,
+            device=info.st_dev,
+            inode=info.st_ino,
+            leftovers=untracked(repo, slot),
+        )
+        admin = git_dir(slot)
+        write_atomic(admin / BORROW_CLAIM, borrowed.claim)
+        write_atomic(admin / BORROW_FILE, json.dumps(asdict(borrowed)))
+        if not sync_submodules(slot):
+            raise Die(
+                f"slot {slot} is borrowed for {task}, but its submodules failed to update;"
+                f" fix that, then run: git -C {slot} submodule update --init --recursive"
+            )
+    kind = "temporary slot" if temporary else "idle slot, with its old build files"
+    print(f"borrowed for {task}: {kind}", file=sys.stderr)
+    print(os.path.normpath(slot))
+
+
+def module_changes(slot, temporary):
+    for child, pinned in modules(slot):
+        if not is_clean(child):
+            yield f"modified submodule {child}"
+        if temporary:
+            # 临时槽位注销时子模块的本地分支也会被删掉，即使 HEAD 已经切回原提交。
+            log = git(
+                child, "log", "--format=%h %s", "HEAD", "--branches", "--not", pinned, "--remotes"
+            )
+            for line in lines(log):
+                yield f"local submodule commit {child}: {line}"
+        yield from module_changes(child, temporary)
+
+
+def unsaved(repo, slot, borrowed):
+    out = [line for line in lines(slot_status(slot)) if not line.startswith("??")]
+    out.extend(module_changes(slot, borrowed.temporary))
+    known = set(borrowed.leftovers)
+    out += [f"?? {p}" for p in untracked(repo, slot) if p not in known]
+    refs = ["--branches", "--tags", "--remotes"]
+    log = ["log", "--format=commit %h %s", "HEAD", "--not", borrowed.commit, *refs]
+    return out + lines(git(slot, *log))
+
+
+def finish_removal(repo, record):
+    # Git 注销工作树会删掉它的标记，删除凭据在公共目录里保留到整个目录删完。
+    trash = removal_dir(repo, record)
+    slot = repo.slots_dir / record.slot
+    if os.path.lexists(trash):
+        if not record.identifies(trash):
+            raise Die(f"refusing to remove a different directory: {trash}")
+        if not os.path.lexists(slot) and slot in worktrees(repo.main):
+            # 改名后中断，登记仍在。复原后重新检查未保存的工作。
+            trash.rename(slot)
+        else:
+            delete_path(trash)
+    removal_file(repo, record).unlink()
+
+
+def remove_slot(repo, slot, borrowed):
+    trash = removal_dir(repo, borrowed)
+    receipt = removal_file(repo, borrowed)
+    if os.path.lexists(trash) or receipt.exists():
+        raise Die(f"unfinished removal for {slot}")
+    write_atomic(receipt, json.dumps(asdict(borrowed)))
+    try:
+        slot.rename(trash)
+    except OSError as error:
+        receipt.unlink()
+        raise Die(
+            f"it is in use and nothing was deleted ({error.strerror}): close the programs"
+            f" and terminals working in {slot}"
+        ) from error
+    try:
+        git(repo.main, "worktree", "remove", "--force", str(slot))
+    except (Die, OSError):
+        finish_removal(repo, borrowed)
+        raise
+    finish_removal(repo, borrowed)
+
+
+def discard_changes(slot, paths):
+    # 路径可能在链接目标内，沿途遇到的第一个链接就是删除边界。
+    for name in paths:
+        target = slot
+        for part in Path(name).parts:
+            target /= part
+            if is_link(target):
+                delete_path(target)
+                break
+        else:
+            if target.is_file():
+                delete_path(target)
+    for name in tracked_junctions(slot):
+        delete_path(slot / name)
+    git(slot, "-c", "submodule.recurse=false", "reset", "--quiet", "--hard")
+    for child, _ in modules(slot):
+        others = git(child, "ls-files", "-z", "--others", "--exclude-standard")
+        discard_changes(child, nul_separated(others))
+
+
+def release_slot(repo, slot, borrowed, discard):
+    if (git_dir(slot) / "locked").exists():
+        raise Die("worktree is locked; unlock it before release")
+    left = [] if discard else unsaved(repo, slot, borrowed)
+    if left:
+        shown = left[:10] + ([f"... {len(left) - 10} more"] if len(left) > 10 else [])
+        raise Die("it has unsaved work:" + "".join(f"\n    {line}" for line in shown))
+    if borrowed.temporary:
+        remove_slot(repo, slot, borrowed)
+        print(f"slot {slot.name}: temporary, deleted")
+        return
+    if discard:
+        discard_changes(slot, set(untracked(repo, slot)) - set(borrowed.leftovers))
+    commit = rev(repo.main, MAIN_REF)
+    while in_the_way := blockers(slot, commit):
+        if not discard or any(
+            not is_link(slot / name) or name in borrowed.leftovers for name in in_the_way
+        ):
+            raise Die(f"these are in the way of files on main: {', '.join(in_the_way)}")
+        for name in in_the_way:
+            delete_path(slot / name)
+    git(slot, "switch", "--quiet", "--no-overwrite-ignore", "--detach", commit)
+    if not sync_submodules(slot):
+        raise Die("its submodules failed to update")
+    # 忽略规则可能已变，留下原缓存供用户处理。
+    if not is_clean(slot):
+        raise Die(f"it is not clean on main: see git -C {slot} status")
+    admin = git_dir(slot)
+    (admin / BORROW_FILE).unlink()
+    (admin / BORROW_CLAIM).unlink()
+    print(f"slot {slot.name}: idle")
+
+
+def release_task(repo, task, discard=False):
+    problems = []
+    try:
+        with slot_lock(repo):
+            owner = owner_id(repo, task)
+            removed = False
+            for record in pending_removals(repo):
+                if record.task == task and (owner is None or record.task_id == owner):
+                    try:
+                        finish_removal(repo, record)
+                        removed = True
+                    except (Die, OSError) as error:
+                        problems.append(str(error))
+            for slot in slots(repo):
+                try:
+                    borrowed = read_borrow(slot)
+                    if borrowed is None or borrowed.task != task:
+                        continue
+                    if owner and borrowed.task_id != owner:
+                        raise Die("borrowed by a different task instance")
+                    if not owner and borrowed.task_id.startswith("slot-") and git_ok(
+                        repo.main, "show-ref", "--verify", "--quiet", f"refs/heads/{task}"
+                    ):
+                        raise Die("release from the owning task slot")
+                    release_slot(repo, slot, borrowed, discard)
+                    removed |= borrowed.temporary
+                except (Die, OSError) as error:
+                    problems.append(f"slot {slot.name} could not be released: {error}")
+            if removed and repo.slots_dir.is_dir() and not any(repo.slots_dir.iterdir()):
+                repo.slots_dir.rmdir()
+    except (Die, OSError) as error:
+        problems.append(str(error))
+    if problems:
+        problems.append(
+            f"deal with that, then run {CLI} release --for {task}"
+            " (--discard drops unsaved work)"
+        )
+    return problems
+
+
+def cmd_release(repo, task, discard):
+    problems = release_task(repo, task, discard)
+    if problems:
+        raise Die("\n".join(problems))
 
 
 # ---- merge ----
@@ -769,6 +1334,8 @@ def merge_start(repo, title, body, doc_reasons):
         raise Die("HEAD is detached: check out the task branch first")
     if branch == "main":
         raise Die("this slot is on main")
+    if read_borrow(here) is not None:
+        raise Die("cannot merge from a borrowed slot")
     if not is_clean(here):
         raise Die("commit or remove the changes in this slot first")
     task = rev(here, "HEAD")
@@ -787,6 +1354,12 @@ def merge_start(repo, title, body, doc_reasons):
     main_tip = rev(here, MAIN_REF)
     state = state_dir(here)
     try:
+        if in_the_way := blockers(here, main_tip):
+            raise Die(f"unsafe checkout of main: {', '.join(in_the_way)}")
+    except (Die, OSError):
+        release_lock(repo.merge_lock)
+        raise
+    try:
         # 先写在旁边再整个改名就位：进程在写到一半时被杀，不会留下缺项的状态目录，--abort 总能读到分支名
         staging = state.with_name(MERGE_STATE + ".new")
         shutil.rmtree(staging, ignore_errors=True)
@@ -803,7 +1376,7 @@ def merge_start(repo, title, body, doc_reasons):
         for name, value in values.items():
             (staging / name).write_text(value, "utf-8")
         staging.rename(state)
-        git(here, "switch", "--quiet", "--detach", main_tip)
+        git(here, "switch", "--quiet", "--no-overwrite-ignore", "--detach", main_tip)
         # 合并全名引用：冲突标记里显示分支名；与 task 的一致性由 merge_finish 核对父提交
         result = run(
             ["git", "merge", "--no-ff", "--no-commit", f"refs/heads/{branch}"], here
@@ -1007,6 +1580,8 @@ def merge_done(repo, state, branch, main_tip, commit):
         )
     # 先放锁再删状态目录：状态目录在，锁就算持有进程已退出也有效，别人不会在这中间把它当失效清掉
     release_lock(repo.merge_lock)
+    for problem in release_task(repo, branch):
+        print(f"warning: {problem}", file=sys.stderr)
     shutil.rmtree(state)
     if not git_ok(repo.here, "branch", "--quiet", "-d", branch):
         print(f"warning: could not delete branch {branch}", file=sys.stderr)
@@ -1083,6 +1658,12 @@ def parse_args(argv):
     add.add_argument("--force", action="store_true")
     take = sub.add_parser("take")
     take.add_argument("branch")
+    borrow = sub.add_parser("borrow")
+    borrow.add_argument("revision")
+    borrow.add_argument("--for", dest="task")
+    release = sub.add_parser("release")
+    release.add_argument("--for", dest="task")
+    release.add_argument("--discard", action="store_true")
     merge = sub.add_parser("merge")
     mode = merge.add_mutually_exclusive_group()
     mode.add_argument("--continue", dest="resume", action="store_true")
@@ -1115,6 +1696,10 @@ def main(argv=None):
             cmd_add(repo, args.name, args.force)
         elif args.command == "take":
             cmd_take(repo, args.branch)
+        elif args.command == "borrow":
+            cmd_borrow(repo, args.revision, task_name(repo, args.task))
+        elif args.command == "release":
+            cmd_release(repo, task_name(repo, args.task), args.discard)
         elif args.docs_unchanged and (args.resume or args.abort):
             parser.error("--docs-unchanged goes with the merge -m that starts a merge")
         elif args.resume:
@@ -1132,7 +1717,7 @@ def main(argv=None):
                 "\n\n".join(args.messages[1:]),
                 dict(args.docs_unchanged),
             )
-    except Die as e:
+    except (Die, OSError) as e:
         print(f"worktree.py: {e}", file=sys.stderr)
         return 1
     except Paused:
