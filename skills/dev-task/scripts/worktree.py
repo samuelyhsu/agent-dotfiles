@@ -341,26 +341,36 @@ def merge_lock_stale(holder):
     return not (slot and slot.is_dir() and is_merging(slot))
 
 
+def lock_io(operation, *args, **kwargs):
+    # Windows 上并发关句柄时，创建、读取和删除锁都可能短暂拒绝访问。
+    for _ in range(20):
+        try:
+            return operation(*args, **kwargs)
+        except PermissionError:
+            time.sleep(0.05)
+    return operation(*args, **kwargs)
+
+
 def acquire_lock(path, note, is_stale, hint="", poll=5.0):
     """O_CREAT|O_EXCL 建文件是原子的，建成的人拿到锁；拿不到时清掉失效的锁，否则等。"""
     content = f"{os.getpid()}|{datetime.now().isoformat(timespec='seconds')}|{note}"
     announced = False
     while True:
         try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            fd = lock_io(os.open, path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
             pass
         else:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(content)
             return
-        held = read_text(path)
+        held = lock_io(read_text, path)
         if held is None:
             continue
         holder = parse_holder(held)
         if holder is None:
             try:
-                stale = time.time() - path.stat().st_mtime > UNREADABLE_LOCK_AGE
+                stale = time.time() - lock_io(path.stat).st_mtime > UNREADABLE_LOCK_AGE
             except FileNotFoundError:
                 continue
             if not stale:
@@ -379,7 +389,7 @@ def acquire_lock(path, note, is_stale, hint="", poll=5.0):
             continue
         print(f"removing stale lock {path.name} ({held})", file=sys.stderr)
         # 再读一次：刚才那一刻之后它可能已被别人清掉并重新拿到
-        if read_text(path) == held:
+        if lock_io(read_text, path) == held:
             try:
                 path.unlink()
             except OSError:
@@ -387,14 +397,7 @@ def acquire_lock(path, note, is_stale, hint="", poll=5.0):
 
 
 def release_lock(path):
-    # Windows 上别的进程正读着锁文件时删不掉（WinError 32）；读只占一瞬间，稍等再删
-    for _ in range(20):
-        try:
-            path.unlink(missing_ok=True)
-            return
-        except PermissionError:
-            time.sleep(0.05)
-    path.unlink(missing_ok=True)
+    lock_io(path.unlink, missing_ok=True)
 
 
 # ---- status / add / take ----

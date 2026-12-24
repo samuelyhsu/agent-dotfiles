@@ -15,6 +15,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SKILL = Path(__file__).resolve().parent.parent / "skills" / "dev-task"
 SCRIPT = SKILL / "scripts" / "worktree.py"
@@ -911,6 +912,21 @@ class LockTest(unittest.TestCase):
         self.assertEqual((holder.pid, holder.note), (os.getpid(), "slot-x"))
         worktree.release_lock(self.lock)
         self.assertFalse(self.lock.exists())
+
+    def test_permission_error_during_lock_handover_is_retried(self):
+        create = os.open
+        attempts = iter([PermissionError(), FileExistsError(), None])
+
+        def transient_open(*args):
+            error = next(attempts)
+            if error:
+                raise error
+            return create(*args)
+
+        with mock.patch.object(worktree, "read_text", side_effect=[PermissionError(), None]):
+            with mock.patch.object(os, "open", transient_open):
+                worktree.acquire_lock(self.lock, "me", worktree.take_lock_stale)
+        self.assertEqual(worktree.parse_holder(self.lock.read_text("utf-8")).note, "me")
 
     def test_acquire_waits_for_a_live_holder(self):
         self.lock.write_text(f"{os.getpid()}|2026-01-01T00:00:00|other", "utf-8")

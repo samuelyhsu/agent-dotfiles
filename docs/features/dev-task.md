@@ -71,6 +71,7 @@ flowchart TD
 - 文档门禁只比较分支自己的改动（`main...<任务分支>`），所以能在拿锁前判断，`main` 之后怎么动都不影响结论；拒绝时什么都没动。`test_unchanged_docs_of_changed_code_refuse_the_merge`、`test_docs_of_other_code_do_not_matter`
 - `--docs-unchanged` 只能用在门禁确实列出的文档上，免得合并提交里留下没有根据的理由。`test_reason_must_name_a_doc_the_merge_lists`
 - `code:` 写成引擎读不出的列表（如 `[a, b]`）时报错，不当作没有：否则门禁悄悄失效。`code:` 后面直接跟一个值的是别的系统的字段，忽略。`test_code_list_the_merge_cannot_read_is_an_error`
+- Windows 上锁文件交接时可能暂时拒绝创建、读取或删除，短暂重试后仍失败则报错。`test_permission_error_during_lock_handover_is_retried`
 - 判断锁持有进程是否存活时不向它发信号（Windows 上 `os.kill(pid, 0)` 会发 CTRL_C_EVENT）。`test_process_alive_does_not_signal_the_process`
 
 以下规则写在 [reference.md](../../skills/dev-task/reference.md) 或 [SKILL.md](../../skills/dev-task/SKILL.md)（括号里是小节），这里只列守护测试：
