@@ -35,10 +35,10 @@ flowchart TD
     take --> work["在槽位里开发；用户要求时才提交到任务分支"]
     work --> verify["验证交付结果，回写长期有用的信息"]
     mainwork --> verify
-    verify --> reviewed{"是否审查？用户有明确要求时照办，否则由 agent 根据实际改动、风险和验证缺口判断"}
-    reviewed -->|审查且客户端支持| review["审查自基准提交以来的全部改动，逐条核实。真问题修并复验，范围外记进 docs/todo/，误报留证据"]
-    reviewed -->|不审或客户端不支持| report
-    review --> report["报告验收结果、审查决定与发现的处置、行为变化、文档、与约定的偏差和未验证项"]
+    verify --> reviewed{"用户在本任务的提示词中明确要求审查了吗？"}
+    reviewed -->|已要求且客户端支持| review["审查自基准提交以来的全部改动，逐条核实。真问题修并复验，范围外记进 docs/todo/，误报留证据"]
+    reviewed -->|未要求或客户端不支持| report
+    review --> report["报告验收结果、行为变化、文档、与约定的偏差和未验证项。用户要求审查时补充审查结果和发现的处置"]
     report -->|主检出任务| giveback["比较结束或取消时归还借用，不等待提交"]
     report -->|槽位任务| merge["用户说合入：先提交还没提交的改动，再 merge -m 'merge(scope): ...'"]
     merge --> pre["校验标题与 scope、文档门禁、主检出干净、各检查的 check_env"]
@@ -114,11 +114,11 @@ flowchart TD
 - **小修改的边界写在全局提示词里，本 skill 只引用**：agent 自认是小修改时不会加载本 skill，写在这里它读不到边界。边界看影响面而不只看规模：一行就能改掉协议字段。
 - **写代码前由用户确认目标、验收标准和限制**。方向由用户定，实现由 agent 定。只在事后审 diff 时，方向早已被 agent 定下。引擎不检查 task.md 的 `用户确认`：它由 agent 自己写，检查防不住误标，还要让引擎去读任务记录。
 - **范围由交付目标、验收标准和用户明确提出或认可的限制界定**。开工时往往还不知道根因和会改到哪些文件。预列允许改动的文件会把猜测变成约束，换一条可行路线也要等用户批准。把确认留给真正改变约定的事，agent 就能依据新证据推翻原先的假设，同时避免自行扩大交付范围。
-- **默认由 agent 在收尾时决定是否审查**。这时才看得清实际改动、出错的影响和验证还遗漏了什么。用户可以随时指定要审、不审或审查级别。Claude Code 的 code-review skill 省略级别时会沿用用户上次手敲的级别，所以调用时显式传入。级别由用户指定，没指定就用 `high`：`max` 会开很多子 agent，成本最高，不由 agent 自行选用。只有用户能发起 `ultra`，可选级别止于 `max`。
+- **收尾审查由用户按任务发起**。审查会额外占用时间和算力，由用户在本任务的提示词中明确要求时才启动。Claude Code 的 code-review skill 省略级别时会沿用用户上次手敲的级别，所以调用时显式传入。级别由用户指定，没指定就用 `high`：`max` 会开很多子 agent，成本最高，不由 agent 自行选用。只有用户能发起 `ultra`，可选级别止于 `max`。
 - **审查范围由 agent 显式给出**：Claude Code 的 code-review 不带目标时以 `origin/HEAD` 为起点，会把本地 `main` 还没推送的提交一起审；槽位任务合入本地 `main` 后常常没马上推送，下一个任务的审查就会重审它们。所以传目标 `<基准提交>...HEAD`。按 git 语义三点范围不含工作区，但这个 skill 会一并审已跟踪文件的未提交改动；未跟踪文件只有 `git add -N` 之后才审得到，而不带目标时不用。实测（2026-12-18，Claude Code 2.1.352，临时仓库，`low` 级别，各一次）：不带目标时，未推送的无关提交、未提交改动、未跟踪文件全部报出；范围目标排除了未推送的提交，报出了已提交和未提交的改动以及 `git add -N` 过的新文件，漏了没 `git add -N` 的未跟踪文件。审查后要把 `git add -N` 撤掉：intent-to-add 条目在 `git status --untracked-files=no` 里算已跟踪文件的改动，留在主检出会让 `main_checkout_ready` 拒绝所有槽位的合入，`git stash` 遇到它也会失败。基准提交在用户确认时记下 `HEAD`：主检出任务中途提交过之后，就推不出起点了。
 - **审查放在回写之后**：回写的文档也是改动，一起审；审查引出的修复再重做受影响的回写。
 - **审查发现由 agent 逐条核实后处理，不用 `--fix`，只审一轮**：审查会报误报，不核实就改会引入无谓改动。核实者就是写代码的 agent，容易替自己开脱，所以判为误报的在报告里附证据，供用户复查。只审一轮，免得审、修、再审没完没了；修复本身没再审过，用户从报告里能看到改了什么。
-- **各客户端用自带的审查，Antigravity 跳过**：Claude Code 的 code-review skill 和 Codex 的系统 skill `review-agent`（本机 codex-cli 0.179 自带；显式写 `$review-agent`，交给子 agent 跑；不用非交互的 `codex review`，因为随 VS Code 扩展安装的 codex 不在 PATH 上）都能由 agent 发起；Antigravity 只有用户用的 Review 面板和 CLI `/diff`，内置 skill 里也没有审查类的（2026-12-18 查阅 [官方文档](https://antigravity.google/docs/review-changes?tab=cli) 与本机安装）。所以 Antigravity 跳过，写进报告的未验证项，由用户合入前自己看。
+- **各客户端用自带的审查，Antigravity 跳过**：Claude Code 的 code-review skill 和 Codex 的系统 skill `review-agent`（本机 codex-cli 0.179 自带；显式写 `$review-agent`，交给子 agent 跑；不用非交互的 `codex review`，因为随 VS Code 扩展安装的 codex 不在 PATH 上）都能由 agent 发起；Antigravity 只有用户用的 Review 面板和 CLI `/diff`，内置 skill 里也没有审查类的（2026-12-18 查阅 [官方文档](https://antigravity.google/docs/review-changes?tab=cli) 与本机安装）。用户要求审查时，Antigravity 跳过这一步，并在报告中说明未能审查的原因。
 - **task.md 只保留当前约定和接手、验证、回写所需的信息**。长讨论中断后，接手者需要分清哪些是用户的要求、哪些还只是假设。逐步追加进度、失败尝试和旧方案会让过时判断继续影响后续工作。要回写的决策和踩过的坑仍须当场记下，否则上下文压缩或换会话后，收尾时就没有回写的依据。必要的证据可以链接到同目录的日志，另写一份规格或计划则容易与当前约定分叉。
 - **任务记录放各工作树自己的 `scratch/tasks/<任务名>/`**：`scratch/` 是全局规则给所有过程文件定的位置，记录就在会话的工作区里；除了开工时随任务移进槽位那一次，不需要符号链接（Windows 要开发者模式）也不需要沙箱额外授权写主检出。按任务名分目录，槽位复用时上个任务没删的记录不会混进来；删除留给 agent，因为只有它知道内容是否已回写。
 - **`/scratch/` 由仓库的 `.gitignore` 忽略**：引擎只检查、不代写 `info/exclude`，忽略规则随仓库走，对团队可见，每个 clone 都一样。

@@ -43,7 +43,7 @@ Keep task.md short. Record any explicit review instructions as the user gives th
 
 1. **Verify** where the task runs, against task.md's acceptance criteria and the repo's completion criteria (its AGENTS.md). Rerun checks affected by later edits. When saving results, identify the commit and any uncommitted changes tested.
 2. **Write back** constraints, decisions with their reasons and gotchas that outlive the task into the repo's docs, comments or tests per the documentation layers. Delete what the task finished from `docs/todo/`. Done when deleting `scratch/tasks/<name>/` loses nothing still needed.
-3. **Decide whether to review**. Honor the user's explicit choice to review, skip review or use a particular level. Otherwise decide now based on the actual change, the impact of a mistake and gaps in verification.
+3. **Review** only if the user explicitly requests a review in a prompt for this task. Otherwise go straight to step 4 without asking.
 
    If the client cannot launch a review (Antigravity), skip it and report it as unverified. When reviewing, cover the task's whole change since its base commit, including committed, uncommitted and untracked files. Run `git add -N` on the task's untracked files so diffs show them, then return them to untracked with `git reset -- <those files>` after review.
    - In Claude Code invoke the code-review skill with the level the user named (`low` to `max`), or `high` if they named none, and the target `<base commit>...HEAD`, without `--fix`.
@@ -52,7 +52,7 @@ Keep task.md short. Record any explicit review instructions as the user gives th
    Review once. Check each finding against the code yourself. Fix real issues within scope and repeat the verification and write-back they affect. Record out-of-scope issues in `docs/todo/`.
 4. **Report** enough for the user to decide whether to merge.
    - Give the result and evidence for each acceptance criterion.
-   - Say whether review ran and why. Explain how you handled each finding, with evidence for false positives.
+   - If the user requested a review, report its outcome and how you handled each finding, with evidence for false positives.
    - Describe any change in behaviour and any departure from the confirmed scope.
    - List the docs updated. Explain why any unchanged doc describing changed code still holds.
    - State what was not verified, why and the risks.
