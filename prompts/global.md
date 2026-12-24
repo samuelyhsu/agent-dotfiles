@@ -24,7 +24,10 @@
 
 - Keep all code, identifiers, literals, logs, errors, and CLI text ASCII.
 - Comment *why*, not *what*. State each fact once at its definition (type/field/function); never repeat it at call sites, wrappers, bodies, or tests.
-- Validate external data once, where it enters (CLI args, user input, files, env vars, network, subprocess and third-party output), and parse it into the types the code relies on. Calls between your own functions are not a boundary. Past the boundary, trust the data: no re-checks, `None` guards, fallback defaults or catch-all `try/except` for states the boundary or the code already rules out; if one occurs anyway, it is a bug and should fail loudly.
+- Validate external data once, where it enters (CLI args, user input, files, env vars, network, subprocess and third-party output), and parse it into the types the code relies on. Internal calls do not create new boundaries. Handle expected failures such as I/O errors and timeouts.
+- Trust preconditions and invariants established by contracts, types or control flow. Do not recheck them or mask violations with `None` guards, silent returns, fallback defaults or catch-all handlers.
+- Treat a violation as a bug and fail fast. If the code already fails immediately with a clear error, let it propagate. Otherwise, use an assertion or explicit error at the first point where the violation is detectable.
+- If the spec and code leave you unsure whether a case can occur or how to handle it, ask me before adding a speculative fallback.
 - In a repo with pre-commit hooks, leave formatting to them at `git commit` instead of running formatters while editing: formatting mid-session makes the files on disk differ from the text in context, so later edits fail to match. When a hook rewrites files and stops the commit, `git add` them and commit again; when a check fails, fix its cause.
 <!-- @if os=macos -->
 - The Bash tool runs zsh: an unquoted `$var` is not split on spaces. Pass several arguments as an array (`"${arr[@]}"`, same in zsh and bash) or run the script with bash.
