@@ -125,6 +125,9 @@ def desired_items(ctx: Context, variables: dict[str, str]) -> tuple[list[Item], 
         items.append(FileItem("codex", d / "AGENTS.md", _prompt(ctx, "codex", variables)))
         items += _skills(ctx, "codex", ctx.home / ".agents" / "skills")
         items.append(KeysItem("codex", d / "config.toml", _config(ctx, "codex", "config.toml", variables)))
+        if ctx.os == "windows":
+            notifier = ctx.repo / "machine" / "windows" / "codex-question-notify.ps1"
+            items.append(FileItem("codex", ctx.localappdata / TOOLS_DIR / notifier.name, notifier.read_bytes()))
 
     if installed("antigravity", ctx.gemini_dir):
         d = ctx.gemini_dir

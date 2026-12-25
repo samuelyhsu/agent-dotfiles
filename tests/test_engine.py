@@ -284,6 +284,8 @@ class EngineTest(unittest.TestCase):
         self.assertIn("pinned to P-cores 0-11;", claude)
         self.assertEqual(json.loads((lad / "agent-governor" / "perfrun.json").read_text("utf-8")), {"cores": "0-11"})
         self.assertTrue((self.home / ".claude" / "hooks" / "notify.ps1").read_bytes().startswith(b"\xef\xbb\xbf"))
+        notifier = "codex-question-notify.ps1"
+        self.assertEqual((lad / "agent-tools" / notifier).read_bytes(), (REPO / "machine" / "windows" / notifier).read_bytes())
         settings = json.loads((self.home / ".claude" / "settings.json").read_text("utf-8"))
         command = settings["hooks"]["Notification"][0]["hooks"][0]["command"]
         self.assertTrue(command.endswith(f'-File "{(self.home / ".claude").as_posix()}/hooks/notify.ps1"'))

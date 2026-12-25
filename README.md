@@ -35,8 +35,28 @@ python sync.py --force     # 覆盖在仓库外被改过的目标
 - `machine/windows/agent-governor/` 复制到 `%LOCALAPPDATA%\agent-governor\`，并注册登录时启动的计划任务 `agent-governor`（不需要管理员权限）。看门狗脚本更新后，计划任务会自动重启。
 - `machine/windows/vsrun.py` 复制到 `%LOCALAPPDATA%\agent-tools\`。`python vsrun.py <命令> [参数...]` 在 Visual Studio 的 x64 编译环境里运行一条命令。
 - `machine/windows/claude-hooks/notify.ps1` 复制到 `~/.claude/hooks/`。它依赖 VS Code 用户设置 `"window.title": "${rootName}"`，缺少这项设置时同步会给出警告，但不会代为修改。
+- `machine/windows/codex-question-notify.ps1` 随 Codex 配置复制到 `%LOCALAPPDATA%\agent-tools\`。仅复制时不启用通知。
 
 每次同步还会检查本机是否具备 [aimgr/prereqs.py](aimgr/prereqs.py) 列出的条件（如 `pdftoppm`），缺了只打印安装命令，不代为安装。
+
+### VS Code 中的 Codex 提问提醒
+
+在需要提醒的 Windows 账户下，首次启用和更新脚本后运行以下命令。它以当前用户注册并启动登录任务 `codex-question-notify`，用 Windows PowerShell 5.1 运行。无需管理员权限或重启 VS Code。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\agent-tools\codex-question-notify.ps1" -Install
+```
+
+脚本只处理启动后写入 Codex 用户目录 `sessions/` 的 VS Code 提问。它读取本地会话记录，收到提问 5 秒后检查一次。已回答、已取消或该轮已结束就跳过。只有前台激活的 VS Code 窗口里能看到对应提问才静默，切到另一个会话、隐藏面板或切到其他窗口都会收到一次 Windows 通知。通知只显示项目目录名和待回答提示。之后切走不会补发。
+
+可见性通过 Windows 辅助功能树中的 Codex 文档、题目与选项控件判断。扩展更改记录格式或控件可能影响识别，不同会话出现完全相同的题目和选项也可能混淆。排查时先停止任务，用上面的命令把 `-Install` 换成 `-DryRun`，查看新提问的可见性和通知判定，按 Ctrl+C 退出。用 `Start-ScheduledTask -TaskName codex-question-notify` 恢复。
+
+要停用并取消登录启动，运行以下命令。
+
+```powershell
+Stop-ScheduledTask -TaskName codex-question-notify
+Unregister-ScheduledTask -TaskName codex-question-notify -Confirm:$false
+```
 
 ## 复盘
 
