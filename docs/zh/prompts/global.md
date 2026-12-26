@@ -38,6 +38,9 @@
 ## 运行代码
 
 - 以拿到结果的总时间（构建加运行）为准：默认用仓库的 release 配置运行代码和测试；只有要用调试器或 sanitizer、要用到 release 编译掉的检查、或 release 掩盖了问题时才换 debug。一个任务里固定用一种配置，来回切换会从头构建。最终验证仍按仓库的完成标准跑。
+<!-- @if os=macos -->
+- 对 iOS `appDataContainer` 运行 `xcrun devicectl device copy` 时，绝不要传 `--remove-existing-content` 或 `-r`（在 `devicectl` 651.32 实测会清空整个容器，而非只清 `--destination`）。省略该参数，并在写入后核对同级与父级目录没有缩水。
+<!-- @end -->
 <!-- @if os=windows -->
 - 运行 MSVC 工具（`cl`、用 MSVC 的 CMake 配置和构建）一律用 `python "{{vsrun}}" <command> [args]`：它会准备好 Visual Studio x64 环境，所以不要再写 vcvars 包装脚本。
 <!-- @end -->
