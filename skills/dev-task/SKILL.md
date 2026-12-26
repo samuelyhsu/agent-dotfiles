@@ -21,7 +21,7 @@ python <this skill's directory>/scripts/worktree.py <command>
 
 `scratch/tasks/<name>/` holds all of a task's process files: logs that back a result, temporary scripts and their output, and `task.md`. It starts in the worktree where the task is discussed and moves with the task into its slot. The repo's `.gitignore` ignores `scratch/`, so the record is never committed or pushed; keep credentials out of it. It stays in the slot after the merge and through later tasks until you delete it.
 
-Keep task.md short. Record any explicit review instructions as the user gives them so they survive a handoff. Add other notes only as needed to resume, verify or write back the work, such as a decision with its reason or a gotcha that will outlive the task. Replace stale notes, label hypotheses and link to evidence in the task directory.
+Keep task.md short. Record the user's review decision (including a decision to skip) and any later changes as they give them so the decision survives a handoff. Add other notes only as needed to resume, verify or write back the work, such as a decision with its reason or a gotcha that will outlive the task. Replace stale notes, label hypotheses and link to evidence in the task directory.
 
 ## Start
 
@@ -30,7 +30,7 @@ Keep task.md short. Record any explicit review instructions as the user gives th
 3. **Place** the task once the discussion has settled what to do. Unless the user has already picked, ask them: the main checkout or a slot. Propose the main checkout when it is clean (on `main`, with empty `git status --porcelain`), otherwise a slot, naming what keeps the main checkout from being clean. For the main checkout, go on at step 6.
 4. **Take** a slot from the main checkout: `worktree.py take <name>` prints the slot path. On `no idle slot`, ask the user; once they agree, run `add --force`, then `take` again. Each new slot is another full working tree with its own build and caches. On `scratch/ is not ignored`, ask the user whether to add `/scratch/` to `.gitignore` in the main checkout and commit it on `main`; once they agree, do both, then `take` again.
 5. **Move** `scratch/tasks/<name>/` to the same path in the slot, then **enter** the slot. Claude Code: `EnterWorktree` with `path` set to the slot (`name` would create a different worktree). Other clients: a new session started in the slot, which reads task.md first.
-6. **Confirm the scope**. Report the worktree, branch and path to task.md. Show the user the goal, acceptance criteria and any explicit limits. Wait for confirmation before writing code. Record the date under `用户确认` and the current `HEAD` under `基准提交`.
+6. **Confirm scope and review together**. Report the worktree, branch and path to task.md. Show the user the goal, acceptance criteria and any explicit limits. Unless the user has already decided for this task, ask whether to review or skip in the same round as scope confirmation. Recommend one option and briefly explain why, weighing the impact of a mistake and how well the planned checks would catch it. Wait for the user to confirm the scope and choose an option before writing code. Record the date under `用户确认` and the current `HEAD` under `基准提交`.
 
 ## Work
 
@@ -43,7 +43,7 @@ Keep task.md short. Record any explicit review instructions as the user gives th
 
 1. **Verify** where the task runs, against task.md's acceptance criteria and the repo's completion criteria (its AGENTS.md). Rerun checks affected by later edits. When saving results, identify the commit and any uncommitted changes tested.
 2. **Write back** constraints, decisions with their reasons and gotchas that outlive the task into the repo's docs, comments or tests per the documentation layers. Delete what the task finished from `docs/todo/`. Done when deleting `scratch/tasks/<name>/` loses nothing still needed.
-3. **Review** only if the user explicitly requests a review in a prompt for this task. Otherwise go straight to step 4 without asking.
+3. **Review** according to the user's latest decision in task.md. If they chose to skip, go straight to step 4.
 
    If the client cannot launch a review (Antigravity), skip it and report it as unverified. When reviewing, cover the task's whole change since its base commit, including committed, uncommitted and untracked files. Run `git add -N` on the task's untracked files so diffs show them, then return them to untracked with `git reset -- <those files>` after review.
    - In Claude Code invoke the code-review skill with the level the user named (`low` to `max`), or `high` if they named none, and the target `<base commit>...HEAD`, without `--fix`.
