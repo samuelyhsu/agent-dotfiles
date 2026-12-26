@@ -23,7 +23,7 @@ code:
 ## 入口与关键符号
 
 - `prompts/global.md` 的「Recurring problems」：什么问题要记、记到哪里。
-- `skills/retro/scripts/retro.py`：`scan` 按会话数列出反复出现的报错，`count` 查某个特征在某天前后各出现多少，`due` 供 SessionStart 钩子调用。先找 `claude_calls`、`codex_calls`（把两种记录归一成 `Call`）、`error_key`（把报错归一成键）、`due_message`。
+- `skills/retro/scripts/retro.py`：`scan` 按会话数列出反复出现的报错，`count` 查某个特征在某天前后各出现多少，`due` 供 SessionStart 钩子调用。先找 `claude_calls`、`codex_calls`、`antigravity_calls`（把三种记录归一成 `Call`）、`error_key`（把报错归一成键）、`due_message`。
 - `aimgr/targets.py` 的 `_machine_notes`：把 `local/machine.md` 拼进提示词。`Context.retro_dir`：复盘目录的唯一定义，提示词、钩子和 Codex 配置都从它取路径。
 - `aimgr/prereqs.py` 的 `missing_prereqs`：每台机器都该具备的条件。
 - `machine/windows/vsrun.py`：第一批根治的产物，在 MSVC 环境里运行一条命令。
@@ -53,7 +53,7 @@ flowchart TD
 - 候选、提醒和扫描都不改变 agent 的行为；规则、安装和环境改动只在用户挑选之后发生。`unguarded`
 - `local/machine.md` 超过 15 行时同步报错，一个文件都不写。`test_machine_notes_reach_every_prompt_and_are_capped`
 - 提示词、钩子和 Codex 可写目录指向同一个复盘目录，同步时建好它。`test_every_session_can_reach_the_retro_folder`
-- 同一个问题在不同工具、会话和 worktree 槽位里归成一条；子 agent 算进父会话，发给模型的请求副本不重复计数，跑过扫描的会话和临时目录里的会话不参与统计。`test_one_problem_is_merged_across_tools_sessions_and_slots`
+- 同一个问题在不同工具、会话和 worktree 槽位里归成一条；子 agent 算进父会话，发给模型的请求副本不重复计数，跑过扫描的会话和临时目录里的会话不参与统计。`test_one_problem_is_merged_across_tools_sessions_and_slots`、`test_antigravity_transcripts_merge_with_claude_and_codex`
 - 分叉出来的会话带着原会话的记录，同一次调用只算一次；项目按会话开始时的目录算，之后进了子目录不另算，`.claude/worktrees/` 下的工作树算主检出的项目。`test_forks_subdirectories_and_temp_aliases_do_not_inflate_the_ranking`
 - 命令成功时，像文档、源码或搜索结果的行不算报错。`test_printed_files_are_not_errors_but_failures_are`
 - 提醒每天最多一次；由脚本启动、没有用户在场的会话不提醒，也不占用当天那一次。`test_reminds_once_a_day_and_never_without_a_user`
@@ -68,9 +68,9 @@ flowchart TD
 
 ## 限制
 
-- 不扫描 Antigravity，见 [待办](../todo/README.md)。
+- Antigravity 只读紧凑转录 `brain/<id>/.system_generated/logs/transcript.jsonl`（不读 `transcript_full.jsonl` 和 `chunks/`），其记录里没有显式 `cwd`，项目路径从 `Active Document` 或文件类工具参数推算并向上寻 `.git`；子 agent 靠父会话里的 `invoke_subagent` 返回值关联，父会话已删除时单独计。
 - Claude Code 只保留约一个月的会话记录（2026-12-17 本机最早的记录是 11 月的，应是默认清理，没有查官方文档），更早的情况只剩 `log.md` 里的数字。
-- 会话记录的格式没有公开约定，工具升级后可能要改 `claude_calls` 或 `codex_calls`。
+- 会话记录的格式没有公开约定，工具升级后可能要改 `claude_calls`、`codex_calls` 或 `antigravity_calls`。
 - 扫描只认得出报错。没有报错的浪费（每个会话重写一遍包装脚本）要靠候选、记忆，或用 `count` 查命令。
 - 提醒只在 Claude Code 里有。
 - `missing_prereqs` 按当前进程的 PATH 判断，刚改完 PATH 要换新终端才看得到。

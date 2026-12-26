@@ -1,4 +1,4 @@
-"""从 Claude Code 和 Codex 的会话记录里找反复出现的问题，并检查处理过的问题是否复发。
+"""从 Claude Code、Codex 和 Antigravity 的会话记录里找反复出现的问题，并检查处理过的问题是否复发。
 
 随 retro skill 部署在各 agent 工具的 skills 目录里；只读会话记录，只用标准库。命令见 --help。
 """
@@ -22,11 +22,11 @@ DUE_DAYS = 14
 DUE_ENTRIES = 10
 # 复盘会话自己会大段引用问题的特征，算进去会把"已根治"误判成复发
 SELF_MARK = re.compile(r"retro\.py\S*\s+(?:scan|count)\b")
-SHELL_TOOLS = {"Bash", "PowerShell", "exec", "shell_command"}
+SHELL_TOOLS = {"Bash", "PowerShell", "exec", "shell_command", "run_command"}
 
 
 class Call(NamedTuple):
-    """会话里的一次工具调用，两种工具的记录都归一成它。"""
+    """会话里的一次工具调用，各工具的记录都归一成它。"""
 
     source: str
     id: str
@@ -45,6 +45,10 @@ def claude_root() -> Path:
 
 def codex_root() -> Path:
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
+
+
+def antigravity_root() -> Path:
+    return Path(os.environ.get("ANTIGRAVITY_DIR") or Path.home() / ".gemini" / "antigravity") / "brain"
 
 
 # macOS 的临时目录在 /var 下，/var 又链接到 /private/var，会话记录里两种写法都有
@@ -137,6 +141,112 @@ def codex_calls(path: Path) -> Iterator[Call]:
             yield Call("codex", call_id, session, project, _day(record["timestamp"]), tool, command, output, failed)
 
 
+_AG_ACTIVE_DOC = re.compile(r"Active Document:\s*(.+?)(?:\s+\([^)]+\))?\s*$", re.M)
+_AG_CONFIG_PATH = re.compile(r"(?:^|/)\.(?:gemini|claude|codex)(?:/|$)", re.I)
+_AG_SUBAGENT_ID = re.compile(r'"conversationId"\s*:\s*"([^"]+)"')
+_AG_CMD_OUTPUT = "\nCommand output:\n"
+_AG_SANDBOX_NOTE = "There were sandbox errors that may or may not be related to the failure."
+
+
+def _ag_arg(value: Any) -> str:
+    # Antigravity 紧凑转录里 args 的字符串值额外套了一层 JSON 引号
+    if isinstance(value, str) and len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        try:
+            decoded = json.loads(value)
+            if isinstance(decoded, str):
+                return decoded
+        except ValueError:
+            pass
+    return str(value or "")
+
+
+def _ag_project(raw_path: str) -> str | None:
+    """从 Active Document 或文件参数推算项目根目录；命中临时目录返回空串，全局配置目录跳过。"""
+    norm = raw_path.replace("\\", "/").rstrip("/")
+    if not norm or _AG_CONFIG_PATH.search(norm):
+        return None
+    if norm.lower().startswith(_TEMP_ROOTS):
+        return ""
+    p = Path(raw_path)
+    probe = p.parent if p.is_file() else (p if p.exists() else None)
+    if probe is not None:
+        for parent in (probe, *probe.parents):
+            if (parent / ".git").exists():
+                return project_of(str(parent))
+    if "/" in norm and "." in norm.rsplit("/", 1)[-1]:
+        norm = norm.rsplit("/", 1)[0]
+    return project_of(norm)
+
+
+def _ag_output(content: str, error: Any) -> str:
+    """剥掉 Antigravity 步骤头和沙箱提示模板，保留真实命令输出或报错，避免把模板句当成错误键。"""
+    if _AG_CMD_OUTPUT in content:
+        return content.split(_AG_CMD_OUTPUT, 1)[1]
+    lines = []
+    for line in content.splitlines():
+        s = line.strip()
+        if not s or s.startswith(("Created At:", "Completed At:", "Command exited with code ", _AG_SANDBOX_NOTE)):
+            continue
+        if s == "No output from the command.":
+            continue
+        lines.append(s.removeprefix("Encountered error in step execution: "))
+    return "\n".join(lines) if lines else str(error or "")
+
+
+def antigravity_calls(path: Path) -> tuple[list[Call], dict[str, str]]:
+    """读取单个 Antigravity 会话的 transcript.jsonl，返回调用列表和子 agent -> 父会话映射。"""
+    session = path.parents[2].name
+    project: str | None = None
+    pending: list[tuple[str, str]] = []
+    raw_calls: list[tuple[str, date, str, str, str, bool]] = []
+    subagents: dict[str, str] = {}
+    for record in _records(path, b'"USER_INPUT"', b'"PLANNER_RESPONSE"', b'"GENERIC"'):
+        typ = record.get("type")
+        src = record.get("source")
+        content = str(record.get("content") or "")
+        if typ == "USER_INPUT" and project is None:
+            match = _AG_ACTIVE_DOC.search(content)
+            if match:
+                project = _ag_project(match.group(1).strip())
+        elif typ == "PLANNER_RESPONSE":
+            tool_calls = record.get("tool_calls")
+            if isinstance(tool_calls, list) and tool_calls:
+                pending = []
+                for tc in tool_calls:
+                    if not isinstance(tc, dict):
+                        continue
+                    args = tc.get("args") or {}
+                    if project is None:
+                        for key in ("Cwd", "Path", "ScriptPath"):
+                            if key in args:
+                                project = _ag_project(_ag_arg(args[key]))
+                                if project is not None:
+                                    break
+                    cmd = ""
+                    for key in ("CommandLine", "Path", "ScriptPath", "Cwd", "query", "Prompt"):
+                        if key in args:
+                            cmd = _ag_arg(args[key])
+                            if cmd:
+                                break
+                    pending.append((str(tc.get("name") or "?"), cmd))
+        elif typ == "GENERIC" and src == "MODEL" and pending:
+            tool, command = pending.pop(0)
+            if tool == "invoke_subagent":
+                match = _AG_SUBAGENT_ID.search(content)
+                if match:
+                    subagents[f"antigravity:{match.group(1)}"] = f"antigravity:{session}"
+            stamp = record.get("created_at")
+            if not stamp:
+                continue
+            failed = record.get("status") == "ERROR" or bool(record.get("error")) or record.get("exit_code") not in (None, 0)
+            call_id = f"{session}:{record.get('step_index', len(raw_calls))}"
+            raw_calls.append((call_id, _day(stamp), tool, command, _ag_output(content, record.get("error")), failed))
+    resolved = "(antigravity)" if project is None else project
+    calls = [Call("antigravity", cid, session, resolved, day, tool, cmd, out, failed)
+             for cid, day, tool, cmd, out, failed in raw_calls]
+    return calls, subagents
+
+
 # 管道和 "; true" 会吞掉退出码，所以退出码为 0 的输出也找，但只认这些几乎不会出现在正常输出里的整句
 _KNOWN = re.compile(
     r"command not found|no matches found: |is not recognized as|is not installed|No module named|cannot open shared object"
@@ -213,20 +323,29 @@ class FileResult:
     """一个会话文件的统计：session 按"工具:会话"区分，retro 表示这个会话自己跑过扫描。"""
 
     sessions: dict[str, date] = field(default_factory=dict)
+    projects: dict[str, str] = field(default_factory=dict)
     retro: bool = False
     groups: dict[str, Group] = field(default_factory=lambda: defaultdict(Group))
+    subagents: dict[str, str] = field(default_factory=dict)
 
 
 def _scan_file(job: tuple[str, str, date, str | None]) -> FileResult:
     source, name, since, pattern = job
     wanted = re.compile(pattern, re.I) if pattern else None
     result = FileResult()
-    for call in (claude_calls if source == "claude" else codex_calls)(Path(name)):
+    if source == "claude":
+        calls: Iterator[Call] | list[Call] = claude_calls(Path(name))
+    elif source == "codex":
+        calls = codex_calls(Path(name))
+    else:
+        calls, result.subagents = antigravity_calls(Path(name))
+    for call in calls:
         if SELF_MARK.search(call.command):
             result.retro = True
+        sid = f"{source}:{call.session}"
+        result.projects.setdefault(sid, call.project)
         if not call.project:
             continue
-        sid = f"{source}:{call.session}"
         result.sessions[sid] = max(result.sessions.get(sid, date.min), call.day)
         if wanted:
             if wanted.search(call.command) or wanted.search(call.output):
@@ -242,25 +361,48 @@ def _scan_file(job: tuple[str, str, date, str | None]) -> FileResult:
 
 def collect(since: date, pattern: str | None) -> tuple[dict[str, date], dict[str, Group]]:
     """返回参与统计的会话（及其最后活动日）和按键归并的问题。"""
-    jobs = [(source, str(p), since, pattern)
-            for source, root in (("claude", claude_root()), ("codex", codex_root()))
-            for p in root.rglob("*.jsonl")
+    files = [
+        *((source, p) for source, root in (("claude", claude_root()), ("codex", codex_root())) for p in root.rglob("*.jsonl")),
+        *(("antigravity", p) for p in antigravity_root().glob("*/.system_generated/logs/transcript.jsonl")),
+    ]
+    jobs = [(source, str(p), since, pattern) for source, p in files
             # 查复发要对比 since 之前的情况，扫描只看之后的
             if pattern or date.fromtimestamp(p.stat().st_mtime) >= since]
     # 大文件先做，免得最后剩一个进程单独收尾
     jobs.sort(key=lambda j: -os.path.getsize(j[1]))
     with ProcessPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
         results = list(pool.map(_scan_file, jobs, chunksize=1))
-    skipped = {sid for r in results if r.retro for sid in r.sessions}
+    parents = {child: parent for r in results for child, parent in r.subagents.items()}
+    projects = {sid: proj for r in results for sid, proj in r.projects.items()}
+
+    def root_sid(sid: str) -> str:
+        seen: set[str] = set()
+        while sid in parents and sid not in seen:
+            seen.add(sid)
+            sid = parents[sid]
+        return sid
+
+    skipped = {root_sid(sid) for r in results if r.retro for sid in r.sessions}
+    # 父会话在临时目录时，没有自带项目路径的子 agent 也一并排除
+    skipped |= {sid for sid, proj in projects.items() if proj == ""}
     sessions: dict[str, date] = {}
     groups: dict[str, Group] = defaultdict(Group)
     for r in results:
-        if skipped & r.sessions.keys():
+        mapped = {root_sid(sid): day for sid, day in r.sessions.items()}
+        if skipped & mapped.keys():
             continue
-        for sid, day in r.sessions.items():
+        for sid, day in mapped.items():
             sessions[sid] = max(sessions.get(sid, date.min), day)
         for key, group in r.groups.items():
-            groups[key].merge(group)
+            if parents:
+                rebound = Group()
+                for ck, call in group.calls.items():
+                    rsid = root_sid(f"{call.source}:{call.session}")
+                    proj = projects.get(rsid, call.project) if call.project == "(antigravity)" else call.project
+                    rebound.calls[ck] = call._replace(session=rsid.split(":", 1)[1], project=proj)
+                groups[key].merge(rebound)
+            else:
+                groups[key].merge(group)
     return sessions, groups
 
 
@@ -319,7 +461,7 @@ def due(folder: Path) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Find recurring problems in Claude Code and Codex session logs.")
+    parser = argparse.ArgumentParser(description="Find recurring problems in Claude Code, Codex and Antigravity session logs.")
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("scan", help="list errors that came back in several sessions")
     p.add_argument("--since", type=date.fromisoformat, default=date.min, metavar="YYYY-MM-DD")

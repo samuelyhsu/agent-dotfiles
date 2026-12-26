@@ -33,7 +33,11 @@ class LogsTest(unittest.TestCase):
         path.write_text("".join(json.dumps(r) + "\n" for r in records) + '{"cut off', encoding="utf-8")
 
     def run_cli(self, *args: str) -> str:
-        env = os.environ | {"CLAUDE_CONFIG_DIR": str(self.tmp / "claude"), "CODEX_HOME": str(self.tmp / "codex")}
+        env = os.environ | {
+            "CLAUDE_CONFIG_DIR": str(self.tmp / "claude"),
+            "CODEX_HOME": str(self.tmp / "codex"),
+            "ANTIGRAVITY_DIR": str(self.tmp / "antigravity"),
+        }
         result = subprocess.run([sys.executable, str(SCRIPT), *args], env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
@@ -82,6 +86,66 @@ class LogsTest(unittest.TestCase):
         out = self.run_cli("count", "VCVARS64", "--since", "2026-12-10")
         self.assertIn("before 2026-12-10: 2 of 2 sessions", out)
         self.assertIn("since 2026-12-10: 1 of 2 sessions", out)
+
+    def test_antigravity_transcripts_merge_with_claude_and_codex(self):
+        missing = "/usr/bin/bash: line 3: jq: command not found"
+        self.write("claude/projects/p/s1.jsonl", claude_pair(1, "2026-12-20", "/dev/x", "jq .", missing, True))
+        # Antigravity 主会话：沙箱提示模板应被剥离，子 agent 归并进父会话，临时目录与复盘会话被排除
+        self.write("antigravity/brain/ag1/.system_generated/logs/transcript.jsonl", [
+            {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "created_at": "2026-12-21T01:00:00Z",
+             "content": "Active Document: /dev/x/README.md (MARKDOWN)\n"},
+            {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": "2026-12-21T01:00:01Z",
+             "tool_calls": [
+                 {"name": "run_command", "args": {"CommandLine": json.dumps("jq .")}},
+                 {"name": "invoke_subagent", "args": {"Prompt": json.dumps("check")}},
+             ]},
+            {"step_index": 2, "source": "MODEL", "type": "GENERIC", "exit_code": 127, "status": "DONE",
+             "created_at": "2026-12-21T01:00:02Z",
+             "content": (
+                 "Created At: 2026-12-21T10:00:02+09:00\nCompleted At: 2026-12-21T10:00:02+09:00\n"
+                 "Command exited with code 127.\n\n"
+                 "There were sandbox errors that may or may not be related to the failure.\n\n"
+                 f"Command output:\n{missing}\n"
+             )},
+            {"step_index": 3, "source": "MODEL", "type": "GENERIC", "status": "DONE",
+             "created_at": "2026-12-21T01:00:03Z",
+             "content": 'Created the following subagent:\n{"conversationId": "ag-sub"}\n'},
+        ])
+        # chunks 和 transcript_full 不应被重复计入
+        self.write("antigravity/brain/ag1/.system_generated/logs/transcript_full.jsonl", [
+            {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": "2026-12-21T01:00:01Z",
+             "tool_calls": [{"name": "run_command", "args": {"CommandLine": json.dumps("jq .")}}]},
+            {"step_index": 2, "source": "MODEL", "type": "GENERIC", "exit_code": 127, "status": "DONE",
+             "created_at": "2026-12-21T01:00:02Z", "content": f"Command output:\n{missing}\n"},
+        ])
+        self.write("antigravity/brain/ag-sub/.system_generated/logs/transcript.jsonl", [
+            {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": "2026-12-21T01:00:05Z",
+             "tool_calls": [{"name": "run_command", "args": {"CommandLine": json.dumps("jq .")}}]},
+            {"step_index": 2, "source": "MODEL", "type": "GENERIC", "exit_code": 127, "status": "DONE",
+             "created_at": "2026-12-21T01:00:06Z", "content": f"Command output:\n{missing}\n"},
+        ])
+        self.write("antigravity/brain/ag-temp/.system_generated/logs/transcript.jsonl", [
+            {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "created_at": "2026-12-22T01:00:00Z",
+             "content": f"Active Document: {tempfile.gettempdir()}/exp/a.py (PYTHON)\n"},
+            {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": "2026-12-22T01:00:01Z",
+             "tool_calls": [{"name": "run_command", "args": {"CommandLine": json.dumps("jq .")}}]},
+            {"step_index": 2, "source": "MODEL", "type": "GENERIC", "exit_code": 127, "status": "DONE",
+             "created_at": "2026-12-22T01:00:02Z", "content": f"Command output:\n{missing}\n"},
+        ])
+        self.write("antigravity/brain/ag-retro/.system_generated/logs/transcript.jsonl", [
+            {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "created_at": "2026-12-22T01:00:00Z",
+             "content": "Active Document: /dev/x/README.md (MARKDOWN)\n"},
+            {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": "2026-12-22T01:00:01Z",
+             "tool_calls": [{"name": "run_command", "args": {"CommandLine": json.dumps("python3 retro.py scan")}}]},
+            {"step_index": 2, "source": "MODEL", "type": "GENERIC", "exit_code": 0, "status": "DONE",
+             "created_at": "2026-12-22T01:00:02Z", "content": f"Command output:\n{missing}\n"},
+        ])
+        out = self.run_cli("scan")
+        self.assertIn("2 sessions since", out)
+        self.assertIn("s=2 p=1 n=3 last=2026-12-21 [antigravity/run_command,claude/Bash] <path>: line N: jq: command not found", out)
+        cnt = self.run_cli("count", "jq", "--since", "2026-12-21")
+        self.assertIn("before 2026-12-21: 1 of 1 sessions", cnt)
+        self.assertIn("since 2026-12-21: 1 of 1 sessions", cnt)
 
 
 class ErrorKeyTest(unittest.TestCase):

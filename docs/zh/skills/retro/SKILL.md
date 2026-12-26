@@ -18,7 +18,7 @@ python <this skill's directory>/scripts/retro.py count "<regex>" --since YYYY-MM
 
 1. **收集**，来源有四个：
    - `inbox.md`，每个问题一个 `## ` 条目；
-   - `scan --since <上次复盘的日期>`（第一次复盘时扫描全部记录）：按报错在多少个会话里重复出现来排序。它覆盖 Claude Code 和 Codex，而 Claude Code 只保留约一个月的记录；
+   - `scan --since <上次复盘的日期>`（第一次复盘时扫描全部记录）：按报错在多少个会话里重复出现来排序。它覆盖 Claude Code、Codex 和 Antigravity，而 Claude Code 只保留约一个月的记录；
    - 各工具的记忆：`~/.claude/projects/*/memory/` 下的每个 `MEMORY.md`，以及 `~/.codex/memories/memory_summary.md`。同一件事出现在几个项目里，就该往上提一层；
    - `log.md`：对每个处理过的问题，用它的特征和处理日期运行 `count`。
 2. **判断**每个问题，然后才提议：

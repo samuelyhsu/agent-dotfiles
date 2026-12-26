@@ -18,7 +18,7 @@ python <this skill's directory>/scripts/retro.py count "<regex>" --since YYYY-MM
 
 1. **Collect** from four sources:
    - `inbox.md`, one `## ` entry per problem;
-   - `scan --since <date of the last retro>` (all logs on the first one): it ranks errors by the number of sessions they came back in. It covers Claude Code and Codex, and Claude Code keeps only about a month of logs;
+   - `scan --since <date of the last retro>` (all logs on the first one): it ranks errors by the number of sessions they came back in. It covers Claude Code, Codex and Antigravity, and Claude Code keeps only about a month of logs;
    - tool memories: each `MEMORY.md` under `~/.claude/projects/*/memory/`, and `~/.codex/memories/memory_summary.md`. The same fact in several projects belongs one layer up;
    - `log.md`: run `count` with each handled problem's signature and the date it was handled.
 2. **Judge** each problem before proposing anything:
