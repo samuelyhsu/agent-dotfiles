@@ -20,13 +20,13 @@ MACHINE = {"perf_cores": "0-3", "perf_core_kind": "cores"}
 def repo_files() -> list[str]:
     """已跟踪和未被忽略的新文件，去掉已删除的。"""
     out = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=REPO,
         check=True,
         capture_output=True,
         encoding="utf-8",
     ).stdout
-    return sorted({p for p in out.splitlines() if (REPO / p).is_file()})
+    return sorted({p for p in out.split("\0") if p and (REPO / p).is_file()})
 
 
 def markdown_links(text: str) -> list[str]:
@@ -49,6 +49,23 @@ def hook_block(config: str, hook_id: str) -> str:
 
 
 class RepoFilesTest(unittest.TestCase):
+    def test_workflow_docs_do_not_pin_project_sources(self):
+        # 工具依赖的仓库地址由配置和语言包资产声明。正文中的项目来源应由使用者提供。
+        fixed_source = re.compile(
+            r"\b(?:https?|ssh|git|file)://[^\s<>]+\.git\b"
+            r"|\bgit@[\w.-]+:[\w.-]+/"
+            r"|(?:[a-z]:[/\\]users[/\\]|/(?:home|users)/)[\w.-]+[/\\]"
+            r"|\bgit\s+(?:clone|remote\s+(?:add|set-url))\b[^`]*?\s[\"']?"
+            r"(?:[a-z]+://|(?:[a-z]:|~|\.{1,2})?[/\\])",
+            re.IGNORECASE,
+        )
+        for rel in repo_files():
+            if not rel.endswith(".md") or rel.startswith("vendor/"):
+                continue
+            for number, line in enumerate((REPO / rel).read_text("utf-8").splitlines(), 1):
+                if fixed_source.search(line):
+                    self.fail(f"{rel}:{number}: use a placeholder for the project source or user path")
+
     def test_lf_only_and_bom_only_where_required(self):
         for rel in repo_files():
             data = (REPO / rel).read_bytes()
