@@ -1,25 +1,16 @@
 > 中文译文，仅供阅读，不部署。源文件：[skills/project-template-cpp/sync.md](../../../../skills/project-template-cpp/sync.md)，以源文件为准。
 
-# 让项目与模板同步
+# 让 C/C++ 项目与模板同步
 
-一次同步落地为一个 merge 提交，其第二个父提交是 `template/main`：选中的模板改动进入项目，下一次同步从这里开始。模板与项目自身约定冲突时，由用户决定。
+即使会话已经开始，也要求工作树和子模块干净，否则停下来问。中止合并可能留下未跟踪文件，也可能无法恢复之前的改动。
 
-1. **获取**：不论同步在会话的什么时候运行，工作树都必须干净，否则停下来问：`git merge --abort` 不一定能还原未提交的改动，第 6 步还会删掉 `git status` 列出的未跟踪文件。缺少 `template` remote 就加上，它的 URL 与 SKILL.md 里的不同就改过来，然后 `git fetch template`。基准是 `git merge-base HEAD template/main`；没有输出说明项目从未同步过。
-2. **改动清单**：模板有而项目没有的所有东西，按领域分组：构建（CMakeLists、presets、`cmake/`、构建文档）、依赖（vcpkg 子模块和 manifest）、打包与发布（zip 打包、每个 app 的版本和 CHANGELOG）。如果用户点名了领域，只限于这些领域。
-   - 代码质量和 agent 工作流（格式化与 lint 配置、pre-commit、编辑器设置、AGENTS.md、`tools/worktree_config.py`、项目 skill）来自 ai-project-setup skill，不从模板同步：这些文件不列入清单；例外是其中属于上述领域的模板专属条目，比如 `.pre-commit-config.yaml` 里的 `vcpkg-baseline` 本地钩子。
-   - 有基准时：`git diff <base> template/main`。对用户点名的每个领域，还要把项目在该领域的文件与 `template/main` 对比：之前那次同步的合并记录了整个模板提交，它拒绝的或不在它领域范围内的改动已经不在 diff 里了。
-   - 没有基准时：逐个领域把项目与整个模板对比。
-
-   模板的示例代码（其 README"用模板创建新项目"的第 3 步）只作为一种模式同步过来，供项目自己的模块和 app 遵循，比如 app 如何声明自己的版本。
-
-   每一项说明：模板做了什么、为什么（它的 commit 信息或文档）；项目现在怎么做；建议的改动；以及副作用：vcpkg 依赖版本变动、某个 app 的运行时行为改变（例如 Release 中保留断言）。
-
-   完成标准：diff 的每个 hunk（有基准时）或模板中示例代码以外的每个文件（没有基准时）都已成为一项，或标记为已经一致。
-3. **停下**：呈上清单。用户挑选条目，并逐个裁决与项目约定的冲突。
-4. **合并**：`git merge --no-commit -s ours template/main`，没有基准时加 `--allow-unrelated-histories`。这只记录关联、不动文件；再在其上应用选中的条目：
-   - 项目自基准以来没改过、且所有 hunk 都被选中的文件（`git diff --quiet <base> HEAD -- <path>`）：`git checkout template/main -- <path>`；模板删除了它时用 `git rm <path>`。只选了部分 hunk 时，只应用这些 hunk。
-   - 项目改过的文件：用 `git merge-file` 做三方合并，基准版本和模板版本用 `git show` 取出；没有基准时手工编辑。
-   - vcpkg：在 `vcpkg/` 里检出模板的子模块提交，并把 `builtin-baseline` 设为它。
-   - 按项目 AGENTS.md 的要求更新项目文档和各 app 的 CHANGELOG。
-5. **完成标准**：项目的完成标准通过（看它的 AGENTS.md；没有时用模板的），且 `git status` 只显示选中的条目。
-6. **停下**并报告采纳和拒绝的条目。建议提交信息 `chore: sync with project_template_cpp <short sha>`，正文列出这两份清单。提交之前，`git merge --abort` 撤销已跟踪文件的改动，`git submodule update --init --recursive` 把 `vcpkg/` 恢复原样，同步新建的未跟踪文件（看 `git status`）要手工删除。之后提议用 ai-project-setup skill 处理代码质量和 agent 工作流。
+1. **确定来源**。查看项目文档和 `git remote -v`，沿用 `template` 远端。如果缺少该远端，使用项目文档或用户提供的 URL 或本地 Git 绝对路径，运行 `git remote add template <source>`。来源未知或与现有远端冲突时先询问，不擅自更换远端。
+2. **固定版本**。使用用户或项目指定的分支。未指定时，从 `git ls-remote --symref template HEAD` 读取 `refs/heads/...` 指向的分支。无法确定就询问。运行 `git fetch template refs/heads/<branch>`，后续统一用 `git rev-parse FETCH_HEAD` 得到的提交作为 `<tip>`。运行 `git merge-base HEAD <tip>` 求出 `<base>`。退出码 1 表示未找到共同祖先，判定历史无关前先检查是否为浅克隆。遇到错误就停止。
+3. **列出改动**。有基准时检查 `git diff <base> <tip>`，没有时与整个模板对比。按实际存在的领域分组，例如构建、依赖、打包与发布。用户点名领域时只提议这些领域的改动，还要把这些领域直接与 `<tip>` 对比，因为以前的合并记录了整个模板版本，包括当时拒绝的改动。
+   - 逐项核对范围内的差异，标出已一致的内容。说明原因、当前行为、建议改动和副作用。示例只供项目自己的构建目标参考。共享工作流文件交给 ai-project-setup 处理，选定领域必需的条目除外。
+   - 停下来让用户挑选条目，裁决与项目约定的冲突。
+4. **只应用选中项**。没有选中项就停止。若 `<tip>` 已是 `HEAD` 的祖先，直接应用选中的修改。否则运行 `git merge --no-ff --no-commit -s ours <tip>`，保留项目文件树，把模板记为第二个父提交。仅在确认历史无关时加入 `--allow-unrelated-histories`。
+   - 只有全部改动块都选中且项目没有独立修改时，才从 `<tip>` 取整份文件或应用删除。其他情况只应用选中的改动块，有基准时做三方对比。保留项目自己的修改。
+   - 按项目约定更新受影响的依赖、子模块、文档和变更日志。
+5. **验证并报告**。执行项目完成检查，按选择核对已暂存、未暂存和未跟踪的改动。报告采纳和拒绝的条目、固定的模板版本和验证结果。用户明确要求后才提交。
+   - 提交前用户要求撤销时，仅在合并进行中使用 `git merge --abort`，否则只撤销本次同步的修改。恢复受影响的子模块到记录的提交。检查是否有后续编辑后，只移除本次同步创建的文件。

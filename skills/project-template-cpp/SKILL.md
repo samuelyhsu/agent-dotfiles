@@ -1,25 +1,19 @@
 ---
 name: project-template-cpp
-description: Create a C/C++ project from project_template_cpp, or sync an existing C/C++ project with it. Use when starting a new C or C++ project; when asked to sync, upgrade or align a project with the template; or when adding CMake presets, vcpkg or zip packaging to a C/C++ project.
+description: Create a C or C++ project from a user-selected Git template, sync an existing project with its template, or adopt selected build, dependency or packaging changes from it.
 ---
 
-# project_template_cpp
+# C/C++ project templates
 
-The template is `https://github.com/samuelyhsu/project_template_cpp.git` (default branch `main`). Its conventions live in its own files; read them there: README.md for setup and instantiation, AGENTS.md for where changes go and the completion criteria, ARCHITECTURE.md and `docs/` for the reasons.
-
-This skill covers the C/C++ engineering: CMake presets, vcpkg, packaging, the module and app layout. Formatters, linters, pre-commit, editor settings, AGENTS.md and the agent workflow belong to the ai-project-setup skill.
-
-**History link**: every project shares git history with the template through a remote named `template`. `git merge-base HEAD template/main` is the template commit the project last synced to, so each sync handles only what changed since. A new project gets the link by being cloned; an existing one gets it at its first sync.
+Use the template's own docs and files to identify its setup, layout and supported build tools. Keep project-specific decisions in the target repo. The ai-project-setup skill handles formatting, linting, pre-commit, editor settings and the agent workflow.
 
 ## New project
 
-1. **Ask** in one round: project name; parent directory (keep it short on Windows, see the template's `docs/features/build-system.md`); license and copyright holder; the first library module and app names, and whether each is C or C++.
-2. **Clone**: `git clone --recursive https://github.com/samuelyhsu/project_template_cpp.git <dir>`, then `git remote rename origin template`.
-3. **Instantiate** following steps 2–4 of the template README's "用模板创建新项目". The user's first module, its test and the first app replace the examples, so the build and tests pass from day one. Each new app gets a `CHANGELOG.md` shaped like the example apps', with its first entry under `[Unreleased]`.
-4. **Set up** per the README's "首次准备".
-5. **Done** when the new project's AGENTS.md completion criteria pass on this machine's preset.
-6. **Stop** and report. Create the GitHub repo only when the user says so: `gh repo create <name> --private|--public --source <dir> --remote origin`.
+1. Ask together for any missing inputs: template URL or local Git path, project name and parent directory, language, initial targets, license and copyright holder. Use the template's default branch unless the user specifies another.
+2. Clone with `git clone --origin template --recurse-submodules -- <source> <dir>`. For a specific branch insert `--branch <branch>` before `--`. Use an absolute path for a local source. Keep the Git history and the `template` remote for later syncs.
+3. Follow the template's instantiation instructions. Adapt names, build targets, tests, package metadata and examples to the requested project where applicable. Preserve applicable license notices. If the project follows a non-default template branch, document the branch in the target repo for future syncs.
+4. Follow the documented setup and run the project's completion checks, including its build and tests where available. Report the template revision, changes, results and any missing checks. Publish only on explicit request.
 
 ## Sync
 
-Read [sync.md](sync.md) to sync an existing project with the template, or to add part of the template's tooling to it.
+Read [sync.md](sync.md) for a full sync or a selected area of an existing project.
