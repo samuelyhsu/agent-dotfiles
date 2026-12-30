@@ -87,7 +87,7 @@ Codex and Antigravity read project skills from `.agents/skills/`; Claude Code re
 
 ## Legacy parts
 
-Parts of the old ai_project_template workflow, which the global dev-task skill replaces, and text older versions of this skill wrote that the global instructions now hold. Each one found is an item: delete it, or move what it holds.
+The global dev-task skill replaces the earlier in-repo task workflow. Older assets also copied rules now covered by the global instructions. List each obsolete part separately and propose removing it or moving its contents.
 
 - `tools/worktree.py` and its tests (`tools/tests/test_worktree.py`, and `tools/tests/` once nothing else is in it).
 - The project skills `task-start` and `task-finish`.

@@ -7,7 +7,7 @@ code:
 
 ## 用途
 
-全局 skill `ai-project-setup` 由 `sync.py` 部署到三个工具，把任意仓库（新建的或已有的）适配到 AI 开发工作流。它取代了旧的 ai_project_template 模板仓库。
+全局 skill `ai-project-setup` 由 `sync.py` 部署到三个工具，把任意仓库（新建的或已有的）适配到 AI 开发工作流。
 
 适配后的仓库可以看到这些结果：
 
@@ -65,16 +65,16 @@ flowchart TD
 
 1. 把 base 和各语言包的远程钩子仓库拼成一份临时配置，在临时 git 仓库里跑 `pre-commit autoupdate`；再读每个仓库在新 tag 下的 `.pre-commit-hooks.yaml`，核对钩子 id 和参数是否变了。
 2. 同步改上面那三处版本，以及 packs.md 里的核对日期。
-3. 已验证的包（python、cpp）要在 project_template_cpp 的副本上跑一遍新版本，确认不会重新格式化已有代码；会重新格式化时，在下一次适配的清单里写明这个副作用。
+3. 对照 [语言包表](../../skills/ai-project-setup/packs.md)，在覆盖各已验证语言包的样例仓库副本上运行新版钩子。若已有代码会被重新格式化，在下一次适配的清单里写明影响。
 4. 在已适配的仓库上重跑本 skill，它们就升到新版本。
 
 ## 限制
 
-- JS/TS、Rust、Go、PowerShell 四个语言包没有在真实仓库上验证过，只保证配置语法正确、版本已查实。2026-12-16 在临时仓库里用样例文件冒烟测试过 JS/TS、Go 的钩子；Rust、PowerShell 的钩子没有运行过，因为本机没有 cargo，也没有装 PSScriptAnalyzer。Swift、Shell 两个包 2026-12-17 在一个 iOS 仓库（reconstruction_app）上跑过全量钩子。
+- 各语言包的验证状态见语言包表。2026-12-16 在临时仓库里用样例文件冒烟测试过 JS/TS 和 Go 的钩子，未运行 Rust 和 PowerShell 的钩子。
 - rustfmt、gofmt、swift-format 随各自工具链安装，pre-commit 钉不住它们的版本，团队只能靠工具链约定统一。PSScriptAnalyzer 的版本钉在脚本里，`pre-commit autoupdate` 不会升级它。
 - 仓库钉不住编辑器侧的版本：LLVM/clangd、pip 装的 gersemi 和 ruff、扩展自带的 prettier、markdownlint、PSScriptAnalyzer 都各自升级。版本与钩子不一致时，保存出来的格式可能和提交时不同，以提交时钩子的结果为准。
 - PowerShell 扩展的格式化设置（`powershell.codeFormatting.*`）与 `Invoke-Formatter` 默认的 CodeFormatting 预设是否一致，没有核对过。
-- clang-tidy 的结果依赖标准库实现。2026-12-16 观察到：project_template_cpp 在 Windows 上用 MSVC 的 STL 跑 clang-tidy 21.1.8，`apps/crc16file/main.cpp` 报出 bugprone-exception-escape、misc-include-cleaner、misc-const-correctness 三条；同一份代码在 Linux（libstdc++）上的结果没有在本机验证。
+- clang-tidy 的诊断可能随标准库实现而变化。需要支持多个平台时，在各自的工具链下验证。
 - 没有 CI 兜底：构建、测试和慢检查只靠 AGENTS.md 的完成标准和 worktree 合入检查在本地跑。
 - markdownlint 只提示、不拦截：规则都设为 warning，pre-commit 默认不显示；用 `pre-commit run markdownlint-cli2 --verbose --files <路径>` 查看。
 - 本 skill 随本仓库部署给团队成员，不随目标仓库分发；目标仓库也不复述全局指令和 skill 里的规则。没部署本仓库的贡献者能用目标仓库里的钩子和文档，但读不到这些规则。
@@ -92,12 +92,12 @@ flowchart TD
 - **文档在工具提交之后才动**：全量格式化的提交里只有格式改动，迁移提交里只有移动和引用修正，两者都好审。
 - **语言写进目标仓库的 AGENTS.md，选中文也写**：全局提示词固定用中文，只认仓库自己写明的例外，不写明的英文仓库会中英混杂。仓库不留版本标记，选了中文却不写，重跑时会再问一遍。
 - **没做的事只放 `docs/todo/`**：方案和现状混在一起时，agent 会把没做的方案当成已有功能。
-- **源码目录不管**：各语言有自己的惯例，搬动会牵动构建脚本、import 和 git 历史；C++ 的源码结构由 project-template-cpp 负责。
+- **保留源码目录布局**：各语言有自己的惯例，搬动文件会牵动构建脚本、import 和 Git 历史。
 - **钉死钩子版本**：格式化结果同时取决于配置和工具版本，只有钉死版本，多人、多台机器和重跑才得到一样的结果。
-- **clang-format 钉在 21.1.8，不追最新版**：编辑器保存时用的 clangd 一台机器只有一个版本，而固件仓库和它们的子模块都钉 21.1.8，单个仓库升上去，编辑器就总有一边对不上（2026-12-24 用户决定）。升级时要和这些仓库、各人的 LLVM 一起升。已钉更新版本的仓库按 SKILL.md 保留自己的 `rev`。
+- **clang-format 钉在 21.1.8**：同一个编辑器里的 clangd 可能服务多个仓库。升级时要协调仓库、子模块和本机 LLVM 的版本，避免保存与提交时的格式不一致。已钉更新版本的仓库按 SKILL.md 保留自己的 `rev`。
 - **markdownlint 全部设为 warning 并带 `--fix`**：能修的自动修掉，修不了的只提示，免得中文文档里的误报拦住提交。
 - **`.ruff.toml` 的 target-version 钉在 py310**：自动修复会按目标版本改写代码；取 Ubuntu 22.04 LTS 自带的 3.10，改出来的代码在旧环境上也能跑。仓库写明了自己的最低版本时用仓库的。
-- **Python 行宽由仓库保留**：2026-12-17 在 ups_location_algorithm 上预演，把它的 120 列改成 Ruff 默认的 88 会重排 27 个文件，淹没 blame，却不改善任何东西。
+- **Python 行宽由仓库保留**：改用 Ruff 默认行宽会重排已有代码，增加与功能无关的差异，妨碍追溯实际改动。
 - **python 包的 `.gitignore` 不列 `/.ruff_cache/`**：ruff 建缓存目录时会在里面放一个忽略全部内容的 `.gitignore`（2026-12-16 本机实测）。
 - **`.claude/skills` 整个链接到 `.agents/skills`**：Codex 和 Antigravity 读 `.agents/skills/`，Claude Code 只读 `.claude/skills/`。整个目录链接过去，新增 skill 时不用再维护链接；不链接整个 `.claude/`，因为 `claude --worktree` 拒绝在 `.claude` 是符号链接的仓库里建工作树。
 - **项目 skill 目录只在仓库已有项目 skill 时才建**：符号链接在 Windows 上要求开发者模式和 `core.symlinks=true`，没有 skill 的仓库不必承担这个前提（推断）。

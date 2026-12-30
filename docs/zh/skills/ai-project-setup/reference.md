@@ -89,7 +89,7 @@ Codex 和 Antigravity 从 `.agents/skills/` 读项目 skill；Claude Code 只读
 
 ## 遗留部件
 
-旧 ai_project_template 工作流的部件，已由全局 dev-task skill 取代；以及本 skill 旧版本写进仓库、现在由全局指令承担的文字。发现的每一个都是一项：删掉它，或者把它装的东西挪走。
+全局 dev-task skill 已取代早期放在各仓库里的任务流程。旧版资产还写入过一些现在由全局指令涵盖的规则。把每个遗留部件单独列为一项，建议删除或迁移其中的内容。
 
 - `tools/worktree.py` 及其测试（`tools/tests/test_worktree.py`；`tools/tests/` 里没有别的东西时连目录一起）。
 - 项目 skill `task-start` 和 `task-finish`。

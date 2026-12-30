@@ -97,7 +97,7 @@ Unregister-ScheduledTask -TaskName codex-question-notify -Confirm:$false
 
 ## 不归本仓库管
 
-- 外部来源的 skill（例如 jlink-troubleshoot、claude-guardian），各自按自己的方式安装。
+- 外部来源的 skill 各自按自己的方式安装。
 - 工具运行时状态和凭据：Codex 的 `[projects.*]` 和 `rules/`、Antigravity 的 `globalPermissionGrants`、各类认证文件。
 - 工具本体和 Python 的安装。
 - macOS/Linux 上类似 agent-governor 的机制：目前只实现了 Windows 版，这两个平台生成的提示词里不包含 Machine load 一节。
