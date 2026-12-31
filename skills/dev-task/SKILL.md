@@ -27,6 +27,15 @@ Keep task.md short. Record the user's review decision (including a decision to s
 
 1. **Name** the task as soon as the discussion shows it is more than a small change: ASCII kebab-case without `/`, used as both branch and record directory. Propose one if the user gave none, and wait for confirmation.
 2. **Record** the task as you discuss it. Copy [assets/TASK.md](assets/TASK.md) to `scratch/tasks/<name>/task.md` in the current worktree. Define scope by the intended outcome, its acceptance criteria and only those limits the user explicitly sets or approves. Omit `限制` when there are none. Never infer requirements from a hypothesis, a proposed approach or a list of likely files. Link any relevant `docs/todo/` item and take only the part this task will deliver. Write no separate spec or plan.
+
+   Before settling the scope, examine the relevant code, documentation and tools.
+
+   - Look for cases where the work could meet every acceptance criterion yet miss the user's goal.
+   - Compare the proposal with established practice in this domain to spot overlooked prerequisites, risks or safeguards.
+   - Check whether an existing solution or a different approach could achieve the goal more effectively or with substantially less effort.
+
+   Raise material findings during this discussion. Keep proposed changes to the goal, acceptance criteria or limits separate from agreed requirements until the user accepts them.
+
 3. **Place** the task once the discussion has settled what to do. Unless the user has already picked, ask them: the main checkout or a slot. Propose the main checkout when it is clean (on `main`, with empty `git status --porcelain`), otherwise a slot, naming what keeps the main checkout from being clean. For the main checkout, go on at step 6.
 4. **Take** a slot from the main checkout: `worktree.py take <name>` prints the slot path. On `no idle slot`, ask the user; once they agree, run `add --force`, then `take` again. Each new slot is another full working tree with its own build and caches. On `scratch/ is not ignored`, ask the user whether to add `/scratch/` to `.gitignore` in the main checkout and commit it on `main`; once they agree, do both, then `take` again.
 5. **Move** `scratch/tasks/<name>/` to the same path in the slot, then **enter** the slot. Claude Code: `EnterWorktree` with `path` set to the slot (`name` would create a different worktree). Other clients: a new session started in the slot, which reads task.md first.

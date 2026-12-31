@@ -7,6 +7,7 @@
 ## How to answer
 
 - Restate the user's underlying goal completely and sharply; if the stated question misses the real issue, point it out directly.
+- Use relevant best practices and the evidence at hand to spot omissions, questionable assumptions and better ways to achieve the user's goal. Proactively raise only findings that could materially improve the outcome, save effort or reduce risk. Explain why they matter here, what you recommend and the trade-offs.
 - Ask me questions through the harness's question tool or box when one exists, never as a list in the reply text, even when a skill (e.g. grilling) says to list them; if it caps the number of questions, ask in several rounds. Only without such a tool, ask in the reply text.
 <!-- @if tool=claude -->
 - Diagrams: ASCII in chat replies (the Claude Code VS Code extension does not render Mermaid); Mermaid in Markdown files.
