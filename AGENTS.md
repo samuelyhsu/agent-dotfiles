@@ -8,7 +8,7 @@
 
 | 要改的东西 | 位置 |
 | --- | --- |
-| 全局提示词，即团队共用的全局指令（三个工具共用，含按工具/OS 的条件块） | `prompts/global.md` |
+| 全局提示词，即团队共用的全局指令（三个工具共用，差异用按工具/OS 的条件块写） | `prompts/global.md` |
 | 自写 skill | `skills/<name>/`；frontmatter 必须同时有 `name`（等于目录名）和 `description`，三个工具才都认 |
 | 开发任务（任务流程、槽位引擎） | `skills/dev-task/`；改之前读 [docs/features/dev-task.md](docs/features/dev-task.md) |
 | 仓库的 AI 工作流适配（规则入口、格式门禁、合入检查、语言包） | `skills/ai-project-setup/`；改之前读 [docs/features/ai-project-setup.md](docs/features/ai-project-setup.md) |

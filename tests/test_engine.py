@@ -41,8 +41,8 @@ class EngineTest(unittest.TestCase):
         claude = (self.home / ".claude" / "CLAUDE.md").read_text("utf-8")
         codex = (self.home / ".codex" / "AGENTS.md").read_text("utf-8")
         self.assertTrue(claude.startswith("> Generated from "))
-        self.assertIn("Diagrams: ASCII", claude)
-        self.assertIn("Diagrams: Mermaid in chat replies", codex)
+        for prompt in (claude, codex):
+            self.assertIn("Diagrams: Mermaid in chat replies", prompt)
         self.assertNotIn("Machine load", codex)
         self.assertNotIn("<!-- @", claude)
         for base in (".claude/skills", ".agents/skills", ".gemini/config/skills"):

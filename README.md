@@ -67,10 +67,10 @@ Unregister-ScheduledTask -TaskName codex-question-notify -Confirm:$false
 **提示词**：`prompts/global.md` 只有一份，差异用独占一行的条件块包住，例如：
 
 ```markdown
-<!-- @if tool=claude -->
-- Diagrams: ASCII ...
+<!-- @if os=windows -->
+- Shell: PowerShell ...
 <!-- @else -->
-- Diagrams: Mermaid ...
+- Shell: zsh ...
 <!-- @end -->
 ```
 
